@@ -81,30 +81,10 @@ The label-sync workflow is triggered by changes to its configured workflow or
 label manifest on `main`; it does not run for every unrelated push. Its current
 configuration keeps pruning disabled.
 
-## Maintainer scaffold
+## Portable validation
 
-The following managed block describes the maintainer's configured environment.
-Its personal paths are not prerequisites for users reporting issues or reading
-these public community files. A contributor without that environment should
-record the unavailable check and use the support route above for handoff.
-
-<!-- AGENT-FIRST-WORKFLOW:START -->
-## Agent-first workflow
-
-1. Create/update implementation plan using `.agent/PLANS.md` contract.
-2. Validate plan graph:
-
-```bash
-python3 /Users/jamiecraik/.codex/scripts/plan-graph-lint.py .agent/PLANS.md
-```
-
-3. Run canonical verification:
-
-```bash
-/Users/jamiecraik/.codex/scripts/verify-work.sh
-```
-
-4. Follow global scaffold policy:
-
-- `/Users/jamiecraik/.codex/instructions/agent-first-scaffold-spec.md`
-<!-- AGENT-FIRST-WORKFLOW:END -->
+The [shared PR template](.github/pull_request_template.md) follows the Skills SDK
+master and supports [PR Shepherd](PR-SHEPHERD.md). Use Python 3.11+ with PyYAML 6
+and run `python3 scripts/verify-community.py` at the repository root. This checks
+the plan, templates and labels locally. GitHub rendering and live enforcement
+need separate verification.
