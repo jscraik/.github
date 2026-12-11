@@ -4,9 +4,13 @@ Thanks for contributing! This guide explains how to report issues, propose chang
 
 ## Quick links
 
-- Code of Conduct: `CODE_OF_CONDUCT.md`
-- Security policy (for vulnerabilities): `SECURITY.md`
-- Support: `SUPPORT.md`
+Use the project's own policies first. If it has no local policy for a topic,
+use the corresponding account default.
+
+- [Code of conduct](https://github.com/jscraik/.github/blob/main/CODE_OF_CONDUCT.md)
+- [Security and private reporting](https://github.com/jscraik/.github/blob/main/SECURITY.md)
+- [Support](https://github.com/jscraik/.github/blob/main/SUPPORT.md)
+- [Accessibility](https://github.com/jscraik/.github/blob/main/ACCESSIBILITY.md)
 
 ## Ground rules
 
@@ -28,7 +32,7 @@ Thanks for contributing! This guide explains how to report issues, propose chang
 2. Confirm you're on a supported version.
 3. Collect minimal reproduction steps (or a small repo/snippet if feasible).
 
-**Do not file security vulnerabilities publicly.** Use `SECURITY.md`.
+**Do not file security vulnerabilities publicly.** Use the project’s private reporting route or the security link above.
 
 ## Before you open a pull request
 
