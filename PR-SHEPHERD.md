@@ -54,6 +54,26 @@ in its owning repository and recheck the corresponding form.
 
 Run `python3 scripts/verify-community.py` and
 `python3 -B -m unittest discover -s scripts` with Python 3.11+ and PyYAML 6.
-The checker looks for blank template fields, heading order and at least seven
-unchecked readiness items. It does not validate completed PR bodies, compare
-checklist wording or prove that a project enforces these requirements.
+The shared template must keep its seven exact checklist items in order.
+A local extension may add items while retaining the SDK or shared checklist.
+
+## Completing the description
+
+Use the template on the base branch. Keep each field's answer on the same line.
+Use full commit IDs for Base SHA and Head SHA. Give the full tested commit ID
+followed by the environment. Explain any difference from the head. For example,
+``- Command: `python3 scripts/verify-community.py` → pass`` records one run.
+Repeat the Command field for other runs. For a blocked or unrun command,
+give the reason after the outcome. Remove private paths and sensitive output.
+
+The evidence job checks the event description against the base template.
+The earlier form needs the full head commit under Evidence, a validation result
+and a completed declaration. The new form also checks base and head identity,
+tested revision and environment, command outcomes and checklist wording.
+Drafts can fail until the evidence is ready. After a push, update the description
+to match the new revision. Reviewers must confirm the evidence is true and
+all required checks passed. Completing the form never grants merge authority.
+
+The checklist job also reads comments. The optional CodeRabbit task controls
+for unit tests, simplification, documentation and Autofix are excluded.
+Leave ordinary unresolved review tasks unchecked until verified.
