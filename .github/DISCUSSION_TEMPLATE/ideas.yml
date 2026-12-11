@@ -18,7 +18,7 @@ body:
     id: proposal
     attributes:
       label: Proposed solution
-      description: Describe the desired behavior/API/UX and constraints.
+      description: Give an example of the desired outcome, constraints and how to recognise success.
     validations:
       required: true
 
