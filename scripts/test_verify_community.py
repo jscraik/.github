@@ -1,5 +1,6 @@
 """Exercise the shared template without modifying the working tree."""
 
+import re
 import runpy
 import tempfile
 import unittest
@@ -22,6 +23,7 @@ class TemplateTests(unittest.TestCase):
             ("- Head SHA:", "```text\n- Head SHA:\n```"),
             ("- [ ] Core", "- [x] Core"),
             ("- [ ] Core", "- Core"),
+            ("- [ ] Core", "- [ ] Other"),
             ("- Before:\n- After:", "- After:\n- Before:"),
         ]
         with tempfile.TemporaryDirectory() as directory:
@@ -32,3 +34,48 @@ class TemplateTests(unittest.TestCase):
                     path.write_text(SOURCE.replace(old, new, 1), encoding="utf-8")
                     with self.assertRaises(ValueError):
                         CHECK["template"](path, True)
+
+    def test_unrelated_tasks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "wrong.md"
+            path.write_text(re.sub(r"^- \[ \] .+", "- [ ] unrelated", SOURCE, flags=re.M))
+            for shared in (True, False):
+                with self.assertRaises(ValueError):
+                    CHECK["template"](path, shared)
+
+
+VERIFY = runpy.run_path(str(Path(__file__).with_name("verify_pr.py")))["check"]
+HEAD = "a" * 40
+BASE = "b" * 40
+
+
+def example():
+    text = re.sub(r"<!--.*?-->", "", SOURCE, flags=re.S).replace("- [ ] ", "- [x] ")
+    values = {"Head SHA": HEAD, "Base SHA": BASE, "Tested SHA and environment": HEAD + " Linux",
+              "Command": "`python3 scripts/verify-community.py` → pass"}
+    return re.sub(r"^- ([^:\n]+):$", lambda m: m[0] + " " + values.get(m[1], "Checked the guide"), text, flags=re.M)
+
+
+class DescriptionTests(unittest.TestCase):
+    def test_complete(self):
+        VERIFY(SOURCE, example(), HEAD, BASE)
+        VERIFY(SOURCE, example().replace("→ pass", "→ pass\n- Command: blocked because offline"), HEAD, BASE)
+
+    def test_reject_incomplete_evidence(self):
+        cases = [
+            ("Head SHA: " + HEAD, "Head SHA: " + BASE),
+            ("Base SHA: " + BASE, "Base SHA: " + HEAD),
+            ("Evidence: Checked the guide", "Evidence: <!-- hidden -->"),
+            ("Evidence: Checked the guide", "Evidence: TBD"),
+            ("- [x] Core", "- [ ] Core"),
+            ("- [x] Core", "- [x] Different"),
+            ("→ pass", "→ blocked"),
+            ("→ pass", "→ pending"),
+            ("Tested SHA and environment: " + HEAD, "Tested SHA and environment:"),
+            ("- Command:", "- Missing:"),
+        ]
+        for old, new in cases:
+            with self.subTest(old=old):
+                self.assertIn(old, example())
+                with self.assertRaises(ValueError):
+                    VERIFY(SOURCE, example().replace(old, new, 1), HEAD, BASE)
