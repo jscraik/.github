@@ -55,11 +55,27 @@ def check_fields(body, expected):
     require([name for name in fields if name in order] == order, f"Missing, repeated or reordered fields in {expected}")
 
 
+def outside_examples(text):
+    """Only accept fields outside Markdown fences, including unclosed blocks."""
+    fence = ""
+    for line in text.splitlines():
+        if fence:
+            close = line.rstrip().lstrip(" ") if not line.startswith("    ") else ""
+            if len(close) >= len(fence) and not close.strip(fence[0]):
+                fence = ""
+            continue
+        match = re.match(r"^ {0,3}(```+|~~~+)", line)
+        if match:
+            fence = match[1]
+        else:
+            yield line
+
+
 def template(path, shared):
     raw = path.read_text(encoding="utf-8")
     require(raw.count("<!--") == raw.count("-->"), "Unclosed comment")
     visible = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
-    visible = re.sub(r"(?ms)^```[^\n]*\n.*?^```[ \t]*$", "", visible)
+    visible = "\n".join(outside_examples(visible))
     parts = re.split(r"^## ([^\n]+)$", visible, flags=re.M)
     require(parts[1::2] == list(MASTER), "Expected the five Skills SDK headings in order")
     for heading, body in zip(parts[1::2], parts[2::2], strict=True):
