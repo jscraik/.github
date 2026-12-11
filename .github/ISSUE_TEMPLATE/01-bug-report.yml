@@ -26,10 +26,10 @@ body:
     attributes:
       label: Steps to reproduce
       description: "Exact steps so we can reproduce."
-      value: |
-        1.
-        2.
-        3.
+      placeholder: |
+        1. Start with ...
+        2. Run ...
+        3. Observe ...
     validations:
       required: true
 
