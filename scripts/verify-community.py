@@ -24,6 +24,26 @@ EXTRA = {
 }
 
 
+SHARED_TASKS = (
+    'The branch is dedicated to this change and is not the default branch.',
+    'Core, provider, runtime, and distribution claims are separated.',
+    'Public contracts include schema and compatibility proof, or I explained why they are unaffected.',
+    'Required validation passed without a waiver or suppression.',
+    'Private package source, generated receipts, and credentials are absent.',
+    "I followed the project's PR body update rules, including its receipt-bound helper where required.",
+    'The branch will be removed after merge in line with project policy.',
+)
+SDK_TASKS = (
+    'The branch is dedicated to this change and is not `main`.',
+    'Core, provider, runtime, and distribution claims are separated.',
+    'Public contracts include schema and compatibility proof.',
+    'Required validation passed without a waiver or suppression.',
+    'Private package source, generated receipts, and credentials are absent.',
+    'The PR body was refreshed only through the receipt-bound body helper.',
+    'The branch will be removed after merge.',
+)
+
+
 def require(condition, problem):
     if not condition:
         raise ValueError(problem)
@@ -46,7 +66,12 @@ def template(path, shared):
         check_fields(body, MASTER[heading])
         if shared and heading in EXTRA:
             check_fields(body, EXTRA[heading])
-    require(len(re.findall(r"^- \[ \] .+", parts[-1], re.M)) >= 7, "Incomplete Readiness checklist")
+    tasks = tuple(re.findall(r"^- \[ \] (.+)$", parts[-1], re.M))
+    if shared:
+        require(tasks == SHARED_TASKS, "Restore the exact shared checklist in order")
+    else:
+        require(any(tuple(t for t in tasks if t in contract) == contract
+                    for contract in (SDK_TASKS, SHARED_TASKS)), "Missing SDK or shared checklist items")
     require(not re.search(r"^- \[[xX]\]", visible, re.M), "Pre-checked task")
 
 
@@ -58,6 +83,7 @@ def form(path, labels):
     data = load(path)
     require(not set(data.get("labels", [])) - labels, f"Unknown label in {path.name}")
     ids = [field["id"] for field in data["body"] if field["type"] != "markdown"]
+    require(all(re.fullmatch(r"[A-Za-z0-9_-]+", key) for key in ids), f"Invalid field ID in {path.name}")
     require(ids and len(ids) == len(set(ids)), f"Missing or repeated inputs in {path.name}")
     require(any(field.get("validations", {}).get("required") for field in data["body"]), path.name)
 
