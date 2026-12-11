@@ -73,7 +73,7 @@ body:
     id: logs
     attributes:
       label: Logs / traces
-      description: "Paste logs or attach files."
+      description: "Include the smallest redacted excerpt and the command that produced it. Remove private paths and account details."
       render: shell
     validations:
       required: false
