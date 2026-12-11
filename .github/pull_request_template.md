@@ -1,48 +1,80 @@
 <!--
-Write for maintainers. Keep each answer short and use project terms.
-Use the target repository's required fields and checks where applicable.
-For an inapplicable required field, write n.a. and give the reason.
-Keep credentials, raw transcripts and private local paths out of the PR.
+PR Shepherd • Skills SDK layout. Preserve the headings, fields and checklist.
+Use n.a. with a concrete reason only when the project allows it.
+Keep secrets, private source, raw receipts, transcripts and local paths out.
+Preserve provider-generated descriptions when the repository requires it.
 -->
 
 ## Summary
 
-<!--
-State the problem and the behaviour after this change. Include scope exclusions
-when they affect review.
-
-Optional State Map: if the change is easier to review visually, add one small,
-editable Mermaid diagram here. Use a connection map for ownership or boundaries,
-a workflow or sequence for order, or a state diagram for the lifecycle of one
-entity. Label meaningful triggers, conditions and failure or recovery paths.
-Add a plain-language walkthrough, cite the source or contract and identify
-proposed behaviour. A short diff, tree or sentence may be enough.
--->
+- Problem:
+- Change:
+- Intended outcome:
+- Out of scope:
+- Requirement and acceptance criteria:
 
 ## Impact and risk
 
-- **Boundaries:** <!-- Describe the blast radius. Who or what could be affected, including downstream consumers? Consider layout shifts, mobile behaviour, API or schema compatibility, providers, runtime, distribution and data where relevant. -->
-- **Merge risk and recovery:** <!-- Is this a two-way door (straightforward to undo), a one-way door (destructive or hard to reverse), or is reversibility still unverified? Explain how to roll back, what reverting the code cannot undo, and whether recovery was tested. -->
+- Public API impact:
+- Schema impact:
+- Provider impact:
+- Runtime impact:
+- Distribution impact:
+- Compatibility impact:
+<!-- Identify affected callers, recovery steps, irreversible effects and untested recovery. -->
+- Risk and rollback:
 
 ## Evidence
 
-- **Behaviour:** <!-- Show before and after with a test, output, screenshot or source comparison. Label inferred behaviour and identify the entry point and environment when relevant. -->
-- **Validation:** <!-- Identify the reviewed commit and the tested commit if different. List each exact validation command and its outcome: pass, fail, blocked, or not run. Keep hosted checks pending until GitHub reports results for the reviewed commit. -->
-<!-- Add a line for each applicable command. Use the repository's real commands.
-- Command: `<exact command>` -> pass
-- Command: `<exact command>` -> blocked (concrete reason)
-Use fail or not run as appropriate. Explain what remains unverified. -->
-- **Limitations:** <!-- Record material paths still untested or blocked. Use n.a. with a reason when there are none to record. -->
+<!-- Bind each claim to its source. If the tested revision differs, explain the gap. -->
+- Repository and branch:
+- Base SHA:
+- Head SHA:
+- Tested SHA and environment:
+- Before:
+- After:
+- Operator path:
+- Evidence:
+- Untested paths and limitations:
+- Regression coverage:
+<!-- Repeat for each actual command. Include tool version, scope and pass, fail,
+blocked or not run with a reason. Separate structural checks from observed behaviour. -->
+- Command:
+- Project validators and formal checks:
+- Untested or blocked paths:
+<!-- For UI changes, include route, steps, expected state, browser, viewport and
+reviewer-accessible captures from this head. Recheck after visual fixes. -->
+- Visual evidence:
+- AI assistance:
 
 ## Reviewer focus
 
-<!-- Name the decision, boundary or file that needs attention. Use n.a. with a reason if there is no special focus. -->
+<!-- Identify the decision or boundary to examine and how to reproduce it. -->
+- Reviewer focus:
 
 ## Readiness
 
-- **Receipts:** <!-- State applicable create and update receipt outcomes for this head, or n.a. with a reason. -->
-- **Guarded body refresh:** <!-- State the actual helper outcome, or n.a. with a reason. -->
-- **Hosted checks and independent review:** <!-- Record outcomes for the current PR commit. A requested review stays pending until the reviewer publishes a completed verdict. -->
-- **Unresolved findings:** <!-- Link outstanding findings or say none only after checking. -->
+<!-- Use the project's create/update gates and approved body-edit route.
+Refresh every affected result when the head changes. Keep pending, failed,
+skipped, stale and unknown results explicit. Link evidence for this head. -->
+- Create readiness:
+- Update readiness:
+- Guarded body refresh:
+- Hosted checks and CircleCI:
+- CodeRabbit:
+- Codex:
+<!-- Separate hosted reviews from CLI or local feedback and human approval. -->
+- Independent review and approvals:
+<!-- Link each open thread, owner and evidence needed to close it. Keep
+unverified findings open. Record thread coverage even when none were found. -->
+- Unresolved findings:
+- Mergeability and remaining blockers:
 
-- [ ] I recorded the applicable validation results and any limitations above.
+<!-- Check only verified statements. This checklist does not authorise a merge. -->
+- [ ] The branch is dedicated to this change and is not the default branch.
+- [ ] Core, provider, runtime, and distribution claims are separated.
+- [ ] Public contracts include schema and compatibility proof, or I explained why they are unaffected.
+- [ ] Required validation passed without a waiver or suppression.
+- [ ] Private package source, generated receipts, and credentials are absent.
+- [ ] I followed the project's PR body update rules, including its receipt-bound helper where required.
+- [ ] The branch will be removed after merge in line with project policy.
