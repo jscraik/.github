@@ -1,7 +1,7 @@
 id: pr-<slug>-YYYY-MM-DD
-tool: claude-code
+tool: "<assistant name and version if known>"
 mode: normal
-task: "<what the agent was asked to do>"
+task: "<sanitised goal without private instructions or data>"
 constraints:
   - "follow PR template exactly"
   - "no secrets"
