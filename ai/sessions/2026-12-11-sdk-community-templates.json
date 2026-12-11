@@ -13,14 +13,18 @@
     ".github/ISSUE_TEMPLATE/03-documentation.yml",
     ".github/ISSUE_TEMPLATE/04-task.yml",
     ".github/pull_request_template.md",
+    ".github/workflows/require-checklist.yml",
     "AGENTS.md",
     "CONTRIBUTING.md",
     "PR-SHEPHERD.md",
     "README.md",
+    "ai/prompts/.template.yaml",
     "ai/prompts/2026-12-11-sdk-community-templates.yaml",
+    "ai/sessions/.template.json",
     "ai/sessions/2026-12-11-sdk-community-templates.json",
     "scripts/test_verify_community.py",
-    "scripts/verify-community.py"
+    "scripts/verify-community.py",
+    "scripts/verify_pr.py"
   ],
   "tests_run": [
     "python3 scripts/verify-community.py",
@@ -29,5 +33,5 @@
     "git diff --check"
   ],
   "human_verification": "Pending maintainer review.",
-  "notes": "Approximate start. Local structural tests passed with a separate copy of the pinned SDK template. Maintainer wrappers unavailable. Hosted rendering and independent review pending."
+  "notes": "Approximate start. Local structural tests passed with a separate copy of the pinned SDK template. Maintainer wrappers unavailable. Hosted rendering and independent review pending. Follow-up review added evidence and checklist tests, provider-neutral templates and workflow pins. Five local test methods passed. The original time window covers the initial draft."
 }
