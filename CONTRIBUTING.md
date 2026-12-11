@@ -47,23 +47,17 @@ Each repository may have repo-specific setup steps in its README. In general:
 - Create a feature branch from the default branch
 - Run formatting, lint, and tests locally before pushing
 
-Suggested commands (check repo-specific README):
+Use the target project's documented commands and maintained wrappers. Record
+what actually ran and explain blocked checks. For changes to the shared defaults
+run `python3 scripts/verify-community.py` in the .github repository.
 
-- Install: `npm ci` / `pip install -r requirements.txt` / `go mod download`
-- Test: `npm test` / `pytest` / `go test ./...`
-- Lint: `npm run lint` / `ruff check` / `golangci-lint run`
-- Format: `prettier --write .` / `ruff format` / `gofmt -w .`
+## Pull requests
 
-## PR requirements (org standard)
-
-- PR title uses **Conventional Commits** style (e.g., `feat: add X`, `fix: handle Y`).
-- PR description includes:
-  - What changed and why
-  - How to test
-  - Risk/rollout notes for impactful changes
-- Add or update tests when behavior changes.
-- Update docs if user-facing behavior changes.
-- Avoid mixing unrelated changes in one PR.
+Use a Conventional Commits title and the target's effective template. Follow the
+[shared PR Shepherd guide](https://github.com/jscraik/.github/blob/main/PR-SHEPHERD.md)
+when the project uses the shared default. Include behaviour evidence, recovery,
+current revision, reviewer focus and unresolved checks. Keep unrelated changes
+separate. Update tests and documentation for changed behaviour.
 
 ## Code style & quality
 
