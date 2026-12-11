@@ -18,24 +18,15 @@ For an AI-assisted PR in this repository, retain a safe task description and
 session summary under [ai/](ai/README.md). Reference both under Evidence.
 Do not publish raw chats, private receipts or personal workstation paths.
 
-<!-- AGENT-FIRST-SCAFFOLD:START -->
-## Agent-First Scaffold Contract (managed by ~/.codex)
+Stop before publishing an AI-assisted change if either record cannot be
+committed safely. Follow [the AI record guide](ai/README.md) for names and
+required fields. Record human review separately from automated checks.
 
-This repository participates in Jamie's global agent-first scaffold program.
+For configured maintainers, keep the plan and verification gates required.
+Use the configured tool directory for `plan-graph-lint.py .agent/PLANS.md` and
+`verify-work.sh`. Do not install personal tools just to submit a change.
 
-Required global references:
-- `$HOME/.codex/instructions/openai-agent-workflow-playbook.md`
-- `$HOME/.codex/instructions/README.checklist.md`
-- `$HOME/.codex/instructions/validator-contracts.md`
-- `$HOME/.codex/instructions/strict-toggle-governance.md`
-- `$HOME/.codex/instructions/agent-first-scaffold-spec.md`
-
-Repo-level requirements:
-- Maintain `.agent/PLANS.md` using `tasks / id / depends_on` contract.
-- Validate plan files with:
-  `python3 $HOME/.codex/scripts/plan-graph-lint.py <plan-file>`
-- Run canonical verification:
-  `$HOME/.codex/scripts/verify-work.sh`
-
-State model: `S0 -> S1 -> S2 -> S3 -> S4 -> S5` with rollback to `Sx` on critical governance events.
-<!-- AGENT-FIRST-SCAFFOLD:END -->
+Run `python3 -B -m unittest discover -s scripts` for template changes.
+Use the base branch's PR template for the description. A local check cannot
+replace required maintainer verification. When additional maintainer checks
+apply, report missing tools as blocked and leave the PR in draft for handoff.
