@@ -17,7 +17,7 @@ body:
     id: details
     attributes:
       label: Details
-      description: Include key changes, impact, migration notes, and links.
+      description: Describe who is affected, what changes, migration steps and how to recover.
     validations:
       required: true
 
