@@ -1,0 +1,33 @@
+{
+  "tool": "codex",
+  "started_at": "2026-12-11T23:29:00Z",
+  "ended_at": "2026-12-11T23:36:35Z",
+  "files_touched": [
+    ".agent/PLANS.md",
+    ".github/DISCUSSION_TEMPLATE/announcements.yml",
+    ".github/DISCUSSION_TEMPLATE/ideas.yml",
+    ".github/DISCUSSION_TEMPLATE/q-a.yml",
+    ".github/DISCUSSION_TEMPLATE/show-and-tell.yml",
+    ".github/ISSUE_TEMPLATE/01-bug-report.yml",
+    ".github/ISSUE_TEMPLATE/02-feature-request.yml",
+    ".github/ISSUE_TEMPLATE/03-documentation.yml",
+    ".github/ISSUE_TEMPLATE/04-task.yml",
+    ".github/pull_request_template.md",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "PR-SHEPHERD.md",
+    "README.md",
+    "ai/prompts/2026-12-11-sdk-community-templates.yaml",
+    "ai/sessions/2026-12-11-sdk-community-templates.json",
+    "scripts/test_verify_community.py",
+    "scripts/verify-community.py"
+  ],
+  "tests_run": [
+    "python3 scripts/verify-community.py",
+    "python3 scripts/verify-community.py --template ../sdk-template.md",
+    "python3 -B -m unittest discover -s scripts",
+    "git diff --check"
+  ],
+  "human_verification": "Pending maintainer review.",
+  "notes": "Approximate start. Local structural tests passed with a separate copy of the pinned SDK template. Maintainer wrappers unavailable. Hosted rendering and independent review pending."
+}
