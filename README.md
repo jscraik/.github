@@ -24,7 +24,7 @@ a repository owned by the account does not provide its own file of that type.
 
 | Resource | Behaviour |
 | --- | --- |
-| `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md` | Supported default community files, subject to repository overrides. |
+| [Accessibility](ACCESSIBILITY.md), `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md` | Supported default community files, subject to repository overrides. |
 | Issue/PR templates, issue chooser and discussion category forms | Shared defaults where the repository has not supplied its own configuration. Discussion forms require Discussions to be enabled in the destination. |
 | `FUNDING.yml` | Shared funding configuration where applicable. |
 | `GOVERNANCE.md` | A reference for projects that explicitly adopt it. |
@@ -35,6 +35,34 @@ For supported files, GitHub checks the destination repository's `.github/`, root
 and `docs/` locations before falling back to this repository. A valid local issue
 template or issue-template configuration overrides the whole shared issue-template
 configuration. See [GitHub's default community file rules](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file).
+
+## Deciding what belongs in a project
+
+Shared defaults work for public and private repositories owned by this account.
+They are displayed by GitHub. Clones, release archives and packages do not
+contain inherited files. Use links to the shared files when no local copy exists.
+
+| Decision | What to verify |
+| --- | --- |
+| Use the shared conduct policy | The reporting contact, rules and enforcement process apply to this project. |
+| Use the shared contribution guide | The project README or linked local instructions still provide setup, test commands and review requirements. |
+| Use the shared security policy | The project's support commitments and reporting route match. Keep product-specific versions, boundaries and exceptions local. |
+| Keep a local copy | A build, distribution, offline reader, compliance rule or local tool needs a real file. Maintain the project's own licence and agent instructions locally. |
+| Keep a local form | Project automation relies on different fields or stricter checks. Verify the full issue chooser when any issue form or config is local. |
+
+Before retiring a local requirement, check the project's default branch for
+overrides and links to the old path. Record the shared file URL and reviewed
+revision, verify the displayed result in GitHub and check local tooling. If
+evidence is missing, leave the requirement in place. A stale or inaccessible
+override needs review. It cannot be assumed to fall back to the shared file.
+
+For a repository using the default issue forms, verify that each referenced
+label exists here and in the destination. A labels manifest alone does not
+create labels. For discussions, match category slugs in the destination.
+Private vulnerability reporting depends on the project's settings. We leave
+GitHub's built-in private form in place unless a project provides its own.
+A [custom private form](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository)
+can also change required API submissions.
 
 ## Templates available here
 
