@@ -46,6 +46,8 @@ blocked or not run with a reason. Separate structural checks from observed behav
 <!-- For UI changes, include route, steps, expected state, browser, viewport and
 reviewer-accessible captures from this head. Recheck after visual fixes. -->
 - Visual evidence:
+<!-- Name the tool and its contribution, or state that no AI was used.
+Distinguish human review from automated checks. Omit prompts and session logs. -->
 - AI assistance:
 
 ## Reviewer focus
