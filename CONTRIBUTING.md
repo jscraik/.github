@@ -79,6 +79,11 @@ Keep the headings, fields and checklist in order. A SHA is the commit ID.
 The base is the target revision, the head is the latest proposed revision
 and the tested revision is the one you actually checked.
 
+Under **Evidence**, use **AI assistance** to name the tool and describe what
+it contributed, or state that no AI was used. Record human review separately
+from automated checks. Include the commands, results and limits in the PR
+description. Do not attach raw prompts or session logs.
+
 ## When a check fails
 
 - **Missing tool or permission** — record the blocked command, reason and
@@ -106,9 +111,7 @@ The first command checks the templates, forms, label manifest and issue chooser.
 The second runs regression tests. The last checks unstaged changes for
 whitespace errors. Use `git diff --cached --check` for staged changes.
 Review the rendered forms separately and record any preview you could not
-perform. For AI-assisted changes, follow the
-[AI record guide](https://github.com/jscraik/.github/blob/main/ai/README.md)
-and link the sanitised task and session records under Evidence.
+perform.
 
 ## Reviews
 
