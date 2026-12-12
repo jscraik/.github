@@ -18,10 +18,36 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def visible_markdown(text):
+    """Ignore fenced examples and comments without parsing one inside the other."""
+    lines = []
+    fence = ""
+    comment = False
+    for line in text.splitlines():
+        if fence:
+            if re.fullmatch(r" {0,3}" + fence + fence[0] + r"*[ \t]*", line):
+                fence = ""
+            continue
+        opening = re.match(r"^ {0,3}(```+|~~~+)", line)
+        if opening and not comment:
+            fence = opening[1]
+            continue
+        visible = ""
+        while line:
+            if comment:
+                _, end, line = line.partition("-->")
+                comment = not end
+            else:
+                prefix, start, line = line.partition("<!--")
+                visible += prefix
+                comment = bool(start)
+        lines.append(visible)
+    require(not comment, "Unclosed comment")
+    return "\n".join(lines)
+
+
 def sections(text):
-    text = text.replace("\r\n", "\n")
-    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
-    text = re.sub(r"(?ms)^ {0,3}(```+|~~~+)[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)", "", text)
+    text = visible_markdown(text)
     parts = re.split(r"^## (.+)$", text, flags=re.M)
     require(parts[1::2] == SECTIONS, "Restore the five template headings in order")
     return dict(zip(SECTIONS, parts[2::2], strict=True))
@@ -51,12 +77,23 @@ def fields(expected, supplied):
 
 
 def check_result(value):
-    match = RESULT.search(value)
+    outcome = re.sub(r"`[^`\n]*`", " ", value)
+    match = RESULT.search(outcome)
     require(match, "Record pass, fail, blocked or not run for each command")
     if match[0].lower() in ("blocked", "not run"):
-        require(meaningful(value[match.end():]), "Explain why validation was blocked or not run")
+        require(meaningful(outcome[match.end():]), "Explain why validation was blocked or not run")
     else:
         require(re.search(r"`[^`\n]+`", value), "Put the exact command in backticks")
+
+
+def tested_revision(value, head):
+    revision = re.search(r"\b[0-9a-f]{40}\b", value)
+    require(revision, "Give the full tested SHA")
+    detail = value[revision.end():].lstrip("` ")
+    parts = re.split(r"(?i)\b(?:gap:|because\b|reason:)", detail, maxsplit=1)
+    require(meaningful(parts[0]), "Include the test environment after the tested SHA")
+    if revision[0] != head:
+        require(len(parts) == 2 and meaningful(parts[1]), "Explain the tested revision difference with Gap:")
 
 
 def check(template, body, head, base):
@@ -69,8 +106,7 @@ def check(template, body, head, base):
     if "Head SHA" in data:
         for field, sha in (("Head SHA", head), ("Base SHA", base)):
             require(data[field][0].strip("`") == sha, f"Refresh {field} for this PR")
-        tested = data["Tested SHA and environment"][0]
-        require(re.search(r"\b[0-9a-f]{40}\b.+\w", tested), "Give the full tested SHA and environment")
+        tested_revision(data["Tested SHA and environment"][0], head)
         for command in data["Command"]:
             check_result(command)
     else:
