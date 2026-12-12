@@ -14,6 +14,18 @@ class TemplateTests(unittest.TestCase):
     def test_shared(self):
         CHECK["template"](CHECK["DEFAULT"], True)
 
+    def test_template_path_matches_main(self):
+        root = CHECK["ROOT"]
+        path = ".github/PULL_REQUEST_TEMPLATE.md"
+        names = [p.name for p in (root / ".github").iterdir()
+                 if p.name.casefold() == "pull_request_template.md"]
+        self.assertEqual(names, ["PULL_REQUEST_TEMPLATE.md"])
+        self.assertEqual(CHECK["DEFAULT"], root / path)
+        for name in ("AGENTS.md", "README.md", "PR-SHEPHERD.md"):
+            self.assertIn(f"]({path})", (root / name).read_text(encoding="utf-8"))
+        workflow = root / ".github/workflows/require-checklist.yml"
+        self.assertIn("base-contract/" + path, workflow.read_text(encoding="utf-8"))
+
     def test_reject_drift(self):
         cases = [
             ("## Evidence", "## Proof"),
