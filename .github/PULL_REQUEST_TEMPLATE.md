@@ -26,7 +26,8 @@ Preserve provider-generated descriptions when the repository requires it.
 
 ## Evidence
 
-<!-- Bind each claim to its source. If the tested revision differs, explain the gap. -->
+<!-- Bind each claim to its source. After the tested SHA and environment, add
+"Gap:" and a reason on the same line if the tested SHA differs from the head. -->
 - Repository and branch:
 - Base SHA:
 - Head SHA:
