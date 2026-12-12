@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT = ROOT / ".github/pull_request_template.md"
+DEFAULT = ROOT / ".github/PULL_REQUEST_TEMPLATE.md"
 MASTER = {
     "Summary": "Problem|Change|Intended outcome|Out of scope",
     "Impact and risk": "Public API impact|Schema impact|Provider impact|Runtime impact|Distribution impact|Compatibility impact|Risk and rollback",
