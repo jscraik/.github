@@ -102,7 +102,7 @@ python3 -B -m unittest discover -s scripts
 git diff --check
 ```
 
-The first command checks the templates, forms, label manifest and plan.
+The first command checks the templates, forms, label manifest and issue chooser.
 The second runs regression tests. The last checks unstaged changes for
 whitespace errors. Use `git diff --cached --check` for staged changes.
 Review the rendered forms separately and record any preview you could not
