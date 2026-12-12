@@ -7,6 +7,8 @@ from pathlib import Path
 
 import yaml
 
+from verify_pr import visible_markdown
+
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / ".github/PULL_REQUEST_TEMPLATE.md"
 MASTER = {
@@ -54,27 +56,8 @@ def check_fields(body, expected):
     require([name for name in fields if name in order] == order, f"Missing, repeated or reordered fields in {expected}")
 
 
-# Match comments and fences in source order so neither can open inside the other.
-HIDDEN = re.compile(
-    r"<!--.*?(?:-->|\Z)|-->"
-    r"|^ {0,3}(?P<fence>(?P<marker>[`~])(?P=marker){2,})[^\n]*(?:\n|\Z)"
-    r".*?(?:^ {0,3}(?P=fence)(?P=marker)*[ \t]*$|\Z)",
-    re.M | re.S,
-)
-
-
-def hide_example_or_comment(match):
-    if match["fence"] is None:
-        comment = match[0]
-        require(comment.startswith("<!--") and comment.endswith("-->")
-                and "<!--" not in comment[4:-3] and len(comment) >= 7,
-                "Unclosed or unmatched comment")
-    return ""
-
-
 def template(path, shared):
-    raw = path.read_text(encoding="utf-8")
-    visible = HIDDEN.sub(hide_example_or_comment, raw)
+    visible = visible_markdown(path.read_text(encoding="utf-8"))
     parts = re.split(r"^## ([^\n]+)$", visible, flags=re.M)
     require(parts[1::2] == list(MASTER), "Expected the five Skills SDK headings in order")
     for heading, body in zip(parts[1::2], parts[2::2], strict=True):

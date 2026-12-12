@@ -11,15 +11,6 @@ TASK = re.compile(r"^- \[([ xX])\] (.+)$", re.M)
 FIELD = re.compile(r"^- (?:\*\*)?([^:\n]+):(?:\*\*)?[ \t]*(.*)$", re.M)
 EMPTY = re.compile(r"(?:tbd|todo|none|pending|n[./]?a\.?|not applicable|unknown|[-.…]+|<.*?>)", re.I)
 RESULT = re.compile(r"\b(pass(?:ed)?|fail(?:ed)?|blocked|not run)\b", re.I)
-
-
-# Match comments and fences in source order so neither can open inside the other.
-HIDDEN = re.compile(
-    r"<!--.*?(?:-->|\Z)"
-    r"|^ {0,3}(?P<fence>(?P<marker>[`~])(?P=marker){2,})[^\n]*(?:\n|\Z)"
-    r".*?(?:^ {0,3}(?P=fence)(?P=marker)*[ \t]*$|\Z)",
-    re.M | re.S,
-)
 INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 TESTED_SHA = re.compile(r"\b([0-9a-f]{40})\b")
 GAP = re.compile(r"(?:[;,.]?[ \t]+\b(?:gap|reason|difference|explanation):[ \t]*"
@@ -31,9 +22,38 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def visible_markdown(text):
+    """Ignore fenced examples and comments without parsing one inside the other."""
+    lines = []
+    fence = ""
+    comment = False
+    for line in text.splitlines():
+        if fence:
+            if re.fullmatch(r" {0,3}" + fence + fence[0] + r"*[ \t]*", line):
+                fence = ""
+            continue
+        opening = re.match(r"^ {0,3}(```+|~~~+)", line)
+        if opening and not comment:
+            fence = opening[1]
+            continue
+        visible = ""
+        while line:
+            if comment:
+                content, end, line = line.partition("-->")
+                require("<!--" not in content, "Unclosed or unmatched comment")
+                comment = not end
+            else:
+                prefix, start, line = line.partition("<!--")
+                require("-->" not in prefix, "Unclosed or unmatched comment")
+                visible += prefix
+                comment = bool(start)
+        lines.append(visible)
+    require(not comment, "Unclosed comment")
+    return "\n".join(lines)
+
+
 def sections(text):
-    text = text.replace("\r\n", "\n")
-    text = HIDDEN.sub("", text)
+    text = visible_markdown(text)
     parts = re.split(r"^## (.+)$", text, flags=re.M)
     require(parts[1::2] == SECTIONS, "Restore the five template headings in order")
     return dict(zip(SECTIONS, parts[2::2], strict=True))
@@ -68,9 +88,19 @@ def check_result(value):
     match = RESULT.search(prose)
     require(match, "Record pass, fail, blocked or not run for each command")
     if match[0].lower() in ("blocked", "not run"):
-        require(meaningful(value[match.end():].lstrip(" :;–—-")), "Explain why validation was blocked or not run")
+        require(meaningful(prose[match.end():].lstrip(" :;–—-")), "Explain why validation was blocked or not run")
     else:
         require(commands, "Put the exact command in backticks")
+
+
+def tested_revision(value, head):
+    revision = TESTED_SHA.search(value)
+    require(revision, "Give the full tested SHA")
+    detail = value[revision.end():].lstrip("` ")
+    parts = GAP.split(detail, maxsplit=1)
+    require(meaningful(parts[0]), "Include the test environment after the tested SHA")
+    if revision[0] != head:
+        require(len(parts) == 2 and meaningful(parts[1]), "Explain the tested revision difference with Gap:")
 
 
 def check(template, body, head, base):
@@ -83,14 +113,7 @@ def check(template, body, head, base):
     if "Head SHA" in data:
         for field, sha in (("Head SHA", head), ("Base SHA", base)):
             require(data[field][0].strip("`") == sha, f"Refresh {field} for this PR")
-        tested = data["Tested SHA and environment"][0]
-        sha = TESTED_SHA.search(tested)
-        after_sha = tested[sha.end():].lstrip("`") if sha else ""
-        gap = GAP.search(after_sha)
-        environment = after_sha[:gap.start()] if gap else after_sha
-        require(sha and meaningful(environment), "Give the full tested SHA and environment")
-        if sha[1] != head:
-            require(gap and meaningful(after_sha[gap.end():]), "Explain the tested SHA difference with '; gap: <reason>'")
+        tested_revision(data["Tested SHA and environment"][0], head)
         for command in data["Command"]:
             check_result(command)
     else:

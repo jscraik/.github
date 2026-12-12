@@ -3,11 +3,7 @@
 Everyone who participates in this project, including maintainers, is expected
 to follow this code. If you experience or witness misconduct, you can report
 it privately to <jscraik@brainwav.io>. If the report concerns that contact,
-see [other reporting options](#other-reporting-options). The inbox also receives
-accessibility requests and serves as the fallback for security reports. Only the
-security fallback calls for a non-sensitive summary; follow the
-[security reporting instructions](https://github.com/jscraik/.github/blob/main/SECURITY.md#how-to-report)
-for that route.
+see [other reporting options](#other-reporting-options).
 
 ## Scope
 
@@ -39,6 +35,12 @@ If someone is in immediate danger, contact local emergency services first.
 
 Email <jscraik@brainwav.io> privately. You can report something you saw or
 experienced without confronting the person involved or opening a public issue.
+This inbox also receives accessibility requests and serves as the fallback
+for security reports. Only the security fallback requires a brief,
+non-sensitive summary; follow the
+[security reporting instructions](https://github.com/jscraik/.github/blob/main/SECURITY.md#how-to-report)
+for that route.
+
 Share only what you feel safe sharing. Useful details include:
 
 - The project, where the incident happened and roughly when.

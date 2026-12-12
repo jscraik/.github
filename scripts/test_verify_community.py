@@ -93,6 +93,31 @@ class DescriptionTests(unittest.TestCase):
         body = example().replace(HEAD + " Linux", BASE + " Linux; gap: head only changes docs")
         VERIFY(SOURCE, body, HEAD, BASE)
 
+    def test_fences_and_comments(self):
+        for sample in ("```html\n<!--\n````\n", "~~~text\n-->\n~~~~\n",
+                       "<!--\n```\n-->\n"):
+            VERIFY(SOURCE, sample + example(), HEAD, BASE)
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "extension.md"
+                path.write_text(sample + SOURCE, encoding="utf-8")
+                CHECK["template"](path, False)
+        with self.assertRaises(ValueError):
+            VERIFY(SOURCE, example() + "\n<!--", HEAD, BASE)
+
+    def test_outcome_must_be_outside_command(self):
+        command = "`python3 -c 'print(\"pass\")'`"
+        body = example().replace("`python3 scripts/verify-community.py` → pass", command)
+        with self.assertRaises(ValueError):
+            VERIFY(SOURCE, body, HEAD, BASE)
+        VERIFY(SOURCE, body.replace(command, command + " → fail"), HEAD, BASE)
+
+    def test_tested_revision_gap(self):
+        body = example().replace(HEAD + " Linux", BASE + " Linux")
+        for suffix in ("", " Gap:", " Gap: TBD"):
+            with self.assertRaises(ValueError):
+                VERIFY(SOURCE, body.replace("Linux", "Linux" + suffix), HEAD, BASE)
+        VERIFY(SOURCE, body.replace("Linux", "Linux Gap: Only the README changed"), HEAD, BASE)
+
     def test_reject_incomplete_evidence(self):
         cases = [
             ("Head SHA: " + HEAD, "Head SHA: " + BASE),

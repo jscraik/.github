@@ -3,9 +3,6 @@
 If you cannot complete a task or need information in another format, email
 <jscraik@brainwav.io>. Include the project name and what would help. You can
 ask for help without a GitHub account, a screenshot or a medical explanation.
-This inbox also receives private conduct reports and serves as the fallback
-for security reports. Send only a non-sensitive summary when using the
-security fallback.
 
 This is the shared guidance for projects maintained by
 [jscraik](https://github.com/jscraik). Use the affected project's own
@@ -31,9 +28,12 @@ For example, “In the settings window I can reach Cancel with the Tab key,
 but I cannot reach Save. I have to use a mouse to save my changes.”
 
 Remove personal details, credentials and private project content before
-sharing examples. For a suspected security issue, follow the affected
-project's security policy or the
-[shared private reporting guidance](https://github.com/jscraik/.github/blob/main/SECURITY.md).
+sharing examples.
+
+This inbox also receives private conduct reports and serves as the fallback
+for security reports. For security concerns, use the affected project's
+private reporting route first. Send only a brief, non-sensitive summary
+when using the [security email fallback](https://github.com/jscraik/.github/blob/main/SECURITY.md#how-to-report).
 
 ## What happens next
 
