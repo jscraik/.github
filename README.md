@@ -111,7 +111,7 @@ configuration keeps pruning disabled.
 
 ## Portable validation
 
-The [shared PR template](.github/pull_request_template.md) follows the Skills SDK
+The [shared PR template](.github/PULL_REQUEST_TEMPLATE.md) follows the Skills SDK
 master and supports [PR Shepherd](PR-SHEPHERD.md). Use Python 3.11+ with PyYAML 6
 and run `python3 scripts/verify-community.py` at the repository root. This checks
 the plan, templates and labels locally. GitHub rendering and live enforcement
