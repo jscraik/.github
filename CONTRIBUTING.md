@@ -1,83 +1,118 @@
-# Contributing Guide
+# Contributing
 
-Thanks for contributing! This guide explains how to report issues, propose changes, and get a PR merged.
+Start with the README in the project you want to change. Follow its own
+instructions and policies first. This guide supplies shared defaults for
+projects maintained by [jscraik](https://github.com/jscraik).
 
-## Quick links
+## Choose where to start
 
-Use the project's own policies first. If it has no local policy for a topic,
-use the corresponding account default.
+| What you need | Where to go |
+| --- | --- |
+| Help using a project | Check the README and [support options](https://github.com/jscraik/.github/blob/main/SUPPORT.md). |
+| Report a bug or suggest a change | Search open and closed issues, then choose **Issues → New issue** in the affected project. |
+| Report an accessibility barrier | Use the [accessibility guide](https://github.com/jscraik/.github/blob/main/ACCESSIBILITY.md) to report a barrier or request another format. |
+| Report misconduct | Follow the [code of conduct](https://github.com/jscraik/.github/blob/main/CODE_OF_CONDUCT.md) and use a private channel. |
+| Report a possible security problem | Follow the [security policy](https://github.com/jscraik/.github/blob/main/SECURITY.md). Keep details out of public issues and pull requests. |
 
-- [Code of conduct](https://github.com/jscraik/.github/blob/main/CODE_OF_CONDUCT.md)
-- [Security and private reporting](https://github.com/jscraik/.github/blob/main/SECURITY.md)
-- [Support](https://github.com/jscraik/.github/blob/main/SUPPORT.md)
-- [Accessibility](https://github.com/jscraik/.github/blob/main/ACCESSIBILITY.md)
-
-## Ground rules
-
-- Be respectful and constructive (see Code of Conduct).
-- Keep PRs small and reviewable when possible.
-- Prefer discussing non-trivial changes before implementing them.
-
-## What counts as a good contribution
-
-- Bug fixes, improvements, refactors that reduce complexity
-- Documentation improvements (including examples and troubleshooting)
-- Tests and CI reliability improvements
-- Performance improvements with evidence (benchmarks/profiling)
-- Issue triage: reproductions, minimal examples, labeling suggestions
+If Issues or Discussions are unavailable, use the project's documented
+contact route. If you cannot find or use one, email <jscraik@brainwav.io>
+with the repository name and a brief summary. You can ask for help without
+a GitHub account.
 
 ## Before you open an issue
 
-1. Search existing issues/discussions (including closed).
-2. Confirm you're on a supported version.
-3. Collect minimal reproduction steps (or a small repo/snippet if feasible).
+Choose the closest form available. For a bug, include the version or commit
+if known, the shortest steps that show the problem, what you expected and
+what happened. If you cannot identify a supported version, describe how
+you installed the project. Remove credentials, personal data and private paths.
 
-**Do not file security vulnerabilities publicly.** Use the project’s private reporting route or the security link above.
-
-## Before you open a pull request
-
-### 1) Align on approach
-
-For anything beyond small fixes:
-
-- Open an issue or discussion first (or comment on an existing one).
-- Explain the problem, constraints, and proposed approach.
-
-### 2) Development setup
-
-Each repository may have repo-specific setup steps in its README. In general:
-
-- Fork the repository (or use a branch if you have access)
-- Create a feature branch from the default branch
-- Run formatting, lint, and tests locally before pushing
-
-Use the target project's documented commands and maintained wrappers. Record
-what actually ran and explain blocked checks. For changes to the shared defaults
-run `python3 scripts/verify-community.py` in the .github repository.
-
-## Pull requests
-
-Use a Conventional Commits title and the target's effective template. Follow the
-[shared PR Shepherd guide](https://github.com/jscraik/.github/blob/main/PR-SHEPHERD.md)
-when the project uses the shared default. Include behaviour evidence, recovery,
-current revision, reviewer focus and unresolved checks. Keep unrelated changes
-separate. Update tests and documentation for changed behaviour.
-
-## Code style & quality
-
-- Prefer clarity over cleverness.
-- Keep public API changes explicit; document migrations for breaking changes.
-- Add logging/telemetry only where appropriate and avoid sensitive data.
-
-## Reviews
-
-- Maintainers may request changes, re-scoping, or splitting PRs.
-- If you disagree with feedback, explain tradeoffs and propose alternatives.
+For a larger change, discuss the problem and proposed outcome with maintainers
+before starting. Link an existing discussion where possible. A small correction
+to a broken link can go straight to a pull request.
 
 ## Licensing
 
-By contributing, you agree that your contributions are licensed under the repository's existing license.
+Check the target repository's licence and contribution terms before submitting.
+Where the project has an existing licence, contributions are made under that
+licence unless the project states different terms. If the terms are missing or
+unclear, ask the maintainer to clarify them before contributing code or content.
+Only submit material you have permission to share.
 
-## Contributor attribution
+## Your first pull request
 
-We appreciate attribution in release notes and changelogs where applicable.
+A pull request (PR) asks maintainers to review changes on a branch before
+they become part of the project. Documentation fixes, tests, bug fixes,
+reproducible performance improvements and clearer examples are welcome.
+
+1. **Choose one task.** For example, correct an outdated setup command and
+   verify that the replacement produces the documented result.
+2. **Create a branch.** Start from the project's default branch. If you
+   cannot push to the project, use a fork where permitted. If neither route
+   is available, send a description of the proposed change through support.
+3. **Make the change.** Keep unrelated edits separate. Update affected tests
+   and documentation. Explain compatibility and migration steps for public
+   API changes. Keep sensitive data out of logs and examples.
+4. **Check your work.** Run the project's documented formatting, lint and
+   test commands. Use its verification scripts when provided. Record the
+   commands, results, environment and anything you could not check.
+5. **Push the branch and open a PR.** Check the destination repository and
+   base branch. Review **Files changed** for unrelated files or private data.
+   Use a draft while required evidence is missing.
+6. **Complete the description.** Use the target's PR template. Explain what
+   changed, who is affected, how you verified it, how to recover and what
+   reviewers should focus on. Check only statements you have verified.
+
+## Pull requests
+
+Use a Conventional Commits title unless the project specifies a different
+format. Start with a change type, an optional area and a short action.
+
+- `docs: correct the setup command`
+- `fix(cli): preserve spaces in output paths`
+- `test: cover keyboard navigation in settings`
+
+If the template is empty, check the base branch and the project's contribution
+guide. When the shared default applies, use the
+[shared PR template](https://github.com/jscraik/.github/blob/main/.github/PULL_REQUEST_TEMPLATE.md)
+and [PR Shepherd guide](https://github.com/jscraik/.github/blob/main/PR-SHEPHERD.md).
+Keep the headings, fields and checklist in order. A SHA is the commit ID.
+The base is the target revision, the head is the latest proposed revision
+and the tested revision is the one you actually checked.
+
+## When a check fails
+
+- **Missing tool or permission** — record the blocked command, reason and
+  what remains untested. Ask the maintainer for the supported setup.
+- **Failed test** — open the failed job, find the first relevant error,
+  reproduce it where possible and rerun the affected checks after fixing it.
+- **Stale evidence** — after a push, refresh the head commit ID and rerun
+  affected checks. Explain any difference between the tested and proposed revisions.
+- **Incomplete checklist** — check the PR description and any review tasks
+  named in the log. Complete the work before ticking the box. If a bot control
+  was counted as a task, link the failed job for the maintainer.
+
+## Changing the shared defaults
+
+Only for changes to `jscraik/.github`, use Python 3.11 or later with PyYAML 6
+and run these commands from the repository root.
+
+```sh
+python3 scripts/verify-community.py
+python3 -B -m unittest discover -s scripts
+git diff --check
+```
+
+The first command checks the templates, forms, label manifest and plan.
+The second runs regression tests. The last checks unstaged changes for
+whitespace errors. Use `git diff --cached --check` for staged changes.
+Review the rendered forms separately and record any preview you could not
+perform. For AI-assisted changes, follow the
+[AI record guide](https://github.com/jscraik/.github/blob/main/ai/README.md)
+and link the sanitised task and session records under Evidence.
+
+## Reviews
+
+Reply to feedback with the change you made and how you checked it. If you
+disagree, explain the trade-off and suggest an alternative. Maintainers may
+ask you to narrow or split a change. Credit contributors in release notes
+or changelogs where appropriate and respect their attribution preferences.
