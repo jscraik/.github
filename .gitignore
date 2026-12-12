@@ -1,5 +1,2 @@
-
-# AI artifacts - transient only
-/ai/tmp/
-/ai/cache/
-/ai/raw/
+# Keep legacy local prompts, caches and session logs out of commits.
+/ai/
