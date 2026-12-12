@@ -1,9 +1,0 @@
-{
-  "tool": "<assistant name and version if known>",
-  "started_at": "YYYY-MM-DDTHH:MM:SSZ",
-  "ended_at": "YYYY-MM-DDTHH:MM:SSZ",
-  "files_touched": ["path/a", "path/b"],
-  "tests_run": ["command ..."],
-  "human_verification": "<human checks actually performed, or pending>",
-  "notes": "High-level only; no secrets"
-}

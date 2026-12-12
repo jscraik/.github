@@ -1,9 +1,0 @@
-id: pr-<slug>-YYYY-MM-DD
-tool: "<assistant name and version if known>"
-mode: normal
-task: "<sanitised goal without private instructions or data>"
-constraints:
-  - "follow PR template exactly"
-  - "no secrets"
-outputs_expected:
-  - "<files expected to change>"
