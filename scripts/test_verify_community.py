@@ -23,8 +23,18 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(CHECK["DEFAULT"], root / path)
         for name in ("AGENTS.md", "README.md", "PR-SHEPHERD.md"):
             self.assertIn(f"]({path})", (root / name).read_text(encoding="utf-8"))
-        workflow = root / ".github/workflows/require-checklist.yml"
-        self.assertIn("base-contract/" + path, workflow.read_text(encoding="utf-8"))
+
+    def test_evidence_uses_only_base_contract(self):
+        workflow = CHECK["ROOT"] / ".github/workflows/require-checklist.yml"
+        checkout, verify = CHECK["load"](workflow)["jobs"]["evidence"]["steps"]
+        self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
+        self.assertEqual(checkout["with"]["ref"], "${{ github.event.pull_request.base.sha }}")
+        self.assertEqual(checkout["with"]["path"], "base-contract")
+        self.assertIs(checkout["with"]["persist-credentials"], False)
+        self.assertEqual(verify["run"].split(), [
+            "python3", "-I", "base-contract/scripts/verify_pr.py",
+            "base-contract/.github/PULL_REQUEST_TEMPLATE.md",
+        ])
 
     def test_reject_drift(self):
         cases = [
