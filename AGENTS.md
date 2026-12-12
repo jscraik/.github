@@ -1,6 +1,6 @@
 # Maintaining the shared GitHub defaults
 
-Read [the contribution guide](CONTRIBUTING.md) and [the shared PR template](.github/pull_request_template.md).
+Read [the contribution guide](CONTRIBUTING.md) and [the shared PR template](.github/PULL_REQUEST_TEMPLATE.md).
 For changes to a template, review [the PR Shepherd contract](PR-SHEPHERD.md).
 For support and private reporting, follow [Support](SUPPORT.md) and [Security](SECURITY.md).
 
