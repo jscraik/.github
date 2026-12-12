@@ -1,0 +1,143 @@
+"""Exercise the shared template without modifying the working tree."""
+
+import re
+import runpy
+import tempfile
+import unittest
+from pathlib import Path
+
+CHECK = runpy.run_path(str(Path(__file__).with_name("verify-community.py")))
+SOURCE = CHECK["DEFAULT"].read_text(encoding="utf-8")
+
+
+class TemplateTests(unittest.TestCase):
+    def test_shared(self):
+        CHECK["template"](CHECK["DEFAULT"], True)
+
+    def test_template_path_matches_main(self):
+        root = CHECK["ROOT"]
+        path = ".github/PULL_REQUEST_TEMPLATE.md"
+        names = [p.name for p in (root / ".github").iterdir()
+                 if p.name.casefold() == "pull_request_template.md"]
+        self.assertEqual(names, ["PULL_REQUEST_TEMPLATE.md"])
+        self.assertEqual(CHECK["DEFAULT"], root / path)
+        for name in ("AGENTS.md", "README.md", "PR-SHEPHERD.md"):
+            self.assertIn(f"]({path})", (root / name).read_text(encoding="utf-8"))
+        workflow = root / ".github/workflows/require-checklist.yml"
+        self.assertIn("base-contract/" + path, workflow.read_text(encoding="utf-8"))
+
+    def test_reject_drift(self):
+        cases = [
+            ("## Evidence", "## Proof"),
+            ("- Problem:", "- Problem:\n- Problem:"),
+            ("- Command:", ""),
+            ("- Visual evidence:", "<!-- - Visual evidence: -->"),
+            ("- Head SHA:", "```text\n- Head SHA:\n```"),
+            ("- Head SHA:", "~~~text\n- Head SHA:\n~~~"),
+            ("- Head SHA:", "  ````md\n```\n- Head SHA:\n`````"),
+            ("- Head SHA:", "~~~~text\n~~~\n- Head SHA:\n~~~~"),
+            ("- [ ] Core", "- [x] Core"),
+            ("- [ ] Core", "- Core"),
+            ("- [ ] Core", "- [ ] Other"),
+            ("- Before:\n- After:", "- After:\n- Before:"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "template.md"
+            for old, new in cases:
+                with self.subTest(old=old):
+                    self.assertIn(old, SOURCE)
+                    path.write_text(SOURCE.replace(old, new, 1), encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        CHECK["template"](path, True)
+
+    def test_extension_with_fenced_html(self):
+        example = "<!--\n```html\n## Hidden heading\n-->\n```html\n<!-- literal opener\n````\n"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "extension.md"
+            path.write_text(example + SOURCE, encoding="utf-8")
+            CHECK["template"](path, False)
+
+    def test_unrelated_tasks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "wrong.md"
+            path.write_text(re.sub(r"^- \[ \] .+", "- [ ] unrelated", SOURCE, flags=re.M))
+            for shared in (True, False):
+                with self.assertRaises(ValueError):
+                    CHECK["template"](path, shared)
+
+
+VERIFY = runpy.run_path(str(Path(__file__).with_name("verify_pr.py")))["check"]
+HEAD = "a" * 40
+BASE = "b" * 40
+
+
+def example():
+    text = re.sub(r"<!--.*?-->", "", SOURCE, flags=re.S).replace("- [ ] ", "- [x] ")
+    values = {"Head SHA": HEAD, "Base SHA": BASE, "Tested SHA and environment": HEAD + " Linux",
+              "Command": "`python3 scripts/verify-community.py` → pass"}
+    return re.sub(r"^- ([^:\n]+):$", lambda m: m[0] + " " + values.get(m[1], "Checked the guide"), text, flags=re.M)
+
+
+class DescriptionTests(unittest.TestCase):
+    def test_complete(self):
+        VERIFY(SOURCE, example(), HEAD, BASE)
+        VERIFY(SOURCE, example().replace("→ pass", "→ pass\n- Command: blocked because offline"), HEAD, BASE)
+
+    def test_longer_fence_closer(self):
+        for marker in ("`", "~"):
+            with self.subTest(marker=marker):
+                fenced = f"{marker * 3}md\n## Hidden heading\n{marker * 4}  \n"
+                VERIFY(SOURCE, fenced + example(), HEAD, BASE)
+
+    def test_explained_revision_gap(self):
+        body = example().replace(HEAD + " Linux", BASE + " Linux; gap: head only changes docs")
+        VERIFY(SOURCE, body, HEAD, BASE)
+
+    def test_fences_and_comments(self):
+        for sample in ("```html\n<!--\n````\n", "~~~text\n-->\n~~~~\n",
+                       "<!--\n```\n-->\n"):
+            VERIFY(SOURCE, sample + example(), HEAD, BASE)
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "extension.md"
+                path.write_text(sample + SOURCE, encoding="utf-8")
+                CHECK["template"](path, False)
+        with self.assertRaises(ValueError):
+            VERIFY(SOURCE, example() + "\n<!--", HEAD, BASE)
+
+    def test_outcome_must_be_outside_command(self):
+        command = "`python3 -c 'print(\"pass\")'`"
+        body = example().replace("`python3 scripts/verify-community.py` → pass", command)
+        with self.assertRaises(ValueError):
+            VERIFY(SOURCE, body, HEAD, BASE)
+        VERIFY(SOURCE, body.replace(command, command + " → fail"), HEAD, BASE)
+
+    def test_tested_revision_gap(self):
+        body = example().replace(HEAD + " Linux", BASE + " Linux")
+        for suffix in ("", " Gap:", " Gap: TBD"):
+            with self.assertRaises(ValueError):
+                VERIFY(SOURCE, body.replace("Linux", "Linux" + suffix), HEAD, BASE)
+        VERIFY(SOURCE, body.replace("Linux", "Linux Gap: Only the README changed"), HEAD, BASE)
+
+    def test_reject_incomplete_evidence(self):
+        cases = [
+            ("Head SHA: " + HEAD, "Head SHA: " + BASE),
+            ("Base SHA: " + BASE, "Base SHA: " + HEAD),
+            ("Evidence: Checked the guide", "Evidence: <!-- hidden -->"),
+            ("Evidence: Checked the guide", "Evidence: TBD"),
+            ("- [x] Core", "- [ ] Core"),
+            ("- [x] Core", "- [x] Different"),
+            ("→ pass", "→ blocked"),
+            ("→ pass", "→ pending"),
+            ("` → pass", " --expect=pass`"),
+            ("→ pass", "→ blocked: TBD"),
+            ("→ pass", "→ not run"),
+            (HEAD + " Linux", BASE + " Linux"),
+            (HEAD + " Linux", BASE + " Linux; gap: TBD"),
+            ("Tested SHA and environment: " + HEAD, "Tested SHA and environment:"),
+            ("- Command:", "- Missing:"),
+        ]
+        for old, new in cases:
+            with self.subTest(old=old):
+                self.assertIn(old, example())
+                with self.assertRaises(ValueError):
+                    VERIFY(SOURCE, example().replace(old, new, 1), HEAD, BASE)

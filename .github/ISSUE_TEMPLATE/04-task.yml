@@ -16,6 +16,7 @@ body:
     id: definition
     attributes:
       label: Definition of done
+      description: "State the expected result, how to verify it and anything outside scope."
       placeholder: |
         - [ ] ...
         - [ ] ...

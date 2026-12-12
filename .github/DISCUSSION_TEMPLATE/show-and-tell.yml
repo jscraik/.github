@@ -18,7 +18,7 @@ body:
     id: what
     attributes:
       label: What did you build?
-      description: What it does, who it's for, why it's useful.
+      description: Explain who it helps, what works, how to try it and any known limits.
     validations:
       required: true
 

@@ -19,7 +19,7 @@ body:
     id: tried
     attributes:
       label: What you've tried
-      description: Commands, configs, links, and troubleshooting steps you already attempted.
+      description: Include the command, expected result and actual outcome. Remove credentials and private paths.
     validations:
       required: false
 

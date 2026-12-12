@@ -26,10 +26,10 @@ body:
     attributes:
       label: Steps to reproduce
       description: "Exact steps so we can reproduce."
-      value: |
-        1.
-        2.
-        3.
+      placeholder: |
+        1. Start with ...
+        2. Run ...
+        3. Observe ...
     validations:
       required: true
 
@@ -73,7 +73,7 @@ body:
     id: logs
     attributes:
       label: Logs / traces
-      description: "Paste logs or attach files."
+      description: "Include the smallest redacted excerpt and the command that produced it. Remove private paths and account details."
       render: shell
     validations:
       required: false

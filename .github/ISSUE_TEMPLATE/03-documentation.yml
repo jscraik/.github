@@ -25,7 +25,7 @@ body:
     id: proposal
     attributes:
       label: Proposed change
-      description: "Suggested text, example, or structure."
+      description: "Suggest the corrected text and a way to verify it against the current version."
     validations:
       required: false
 

@@ -1,24 +1,47 @@
-# github Agent Guide
+# Maintaining the shared GitHub defaults
 
+Read [the contribution guide](CONTRIBUTING.md) and [the shared PR template](.github/PULL_REQUEST_TEMPLATE.md).
+For changes to a template, review [the PR Shepherd contract](PR-SHEPHERD.md).
+For support and private reporting, follow [Support](SUPPORT.md) and [Security](SECURITY.md).
+
+Keep changes on a dedicated branch. Read the target repository's own instructions
+and template before preparing any downstream change. Keep each project's licence,
+review requirements and command owners intact. Do not assume that files served
+by GitHub are present in a checkout.
+
+Record AI assistance and validation in the PR description under **Evidence**.
+Follow [PR Shepherd](PR-SHEPHERD.md#writer). Do not commit prompts or session
+logs. Keep private receipts, raw transcripts and personal paths out of the PR.
 
 <!-- AGENT-FIRST-SCAFFOLD:START -->
-## Agent-First Scaffold Contract (managed by ~/.codex)
+## Verification
 
-This repository participates in Jamie's global agent-first scaffold program.
+From the repository root, use Python 3.11+ with PyYAML 6. Run
+`python3 scripts/verify-community.py` and `git diff --check`. For template
+changes also run `python3 -B -m unittest discover -s scripts`. Review the
+rendered forms before rollout. Report local and hosted results separately.
 
-Required global references:
-- `/Users/jamiecraik/.codex/instructions/openai-agent-workflow-playbook.md`
-- `/Users/jamiecraik/.codex/instructions/README.checklist.md`
-- `/Users/jamiecraik/.codex/instructions/validator-contracts.md`
-- `/Users/jamiecraik/.codex/instructions/strict-toggle-governance.md`
-- `/Users/jamiecraik/.codex/instructions/agent-first-scaffold-spec.md`
+### Maintainer checks
 
-Repo-level requirements:
-- Maintain `.agent/PLANS.md` using `tasks / id / depends_on` contract.
-- Validate plan files with:
-  `python3 /Users/jamiecraik/.codex/scripts/plan-graph-lint.py <plan-file>`
-- Run canonical verification:
-  `/Users/jamiecraik/.codex/scripts/verify-work.sh`
+For configured maintainers, the verification wrapper is required.
+Run the following Bash block from inside the checkout you
+are reviewing. `CODEX_POLICY_SOURCE` must point to the trusted, configured
+policy directory containing `scripts/`.
 
-State model: `S0 -> S1 -> S2 -> S3 -> S4 -> S5` with rollback to `Sx` on critical governance events.
+```bash
+(
+  set -eu
+  repo_root="$(git rev-parse --show-toplevel)"
+  : "${CODEX_POLICY_SOURCE:?Set CODEX_POLICY_SOURCE to the configured policy directory}"
+  bash "$CODEX_POLICY_SOURCE/scripts/verify-work.sh" --repo-root "$repo_root"
+)
+```
+
+Confirm the wrapper reports the intended repository root. If the tools are
+missing, the checkout is unsupported or the reported root differs, record
+the affected check as blocked. Do not install personal tools or count a
+different repository's results. Keep new PRs in draft for handoff when a
+required check is blocked.
+
+Use the base branch's PR template and report commands, outcomes and limitations.
 <!-- AGENT-FIRST-SCAFFOLD:END -->

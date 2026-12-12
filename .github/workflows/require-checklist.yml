@@ -3,19 +3,40 @@ name: PR checklist enforcement
 
 on:
     pull_request:
-        types: [opened, edited, synchronize]
+        types: [opened, reopened, edited, synchronize, ready_for_review]
 
 permissions:
+    contents: read
     pull-requests: read
 
 jobs:
     checklist:
         runs-on: ubuntu-latest
         steps:
-            - uses: mheap/require-checklist-action@v2
+            - uses: mheap/require-checklist-action@9c8100a52aa9726d4648e61aa92415f6c843c990 # v2
               with:
                   requireChecklist: true
-                  # CodeRabbit emits these four optional controls as task-list entries.
+                  # CodeRabbit emits optional controls as task-list entries.
                   # Keep enforcing all other checklist items in descriptions and comments.
-                  skipDescriptionRegex: '.*\(optional\).*|^<!-- \{"checkboxId":\s*"[0-9a-f-]{36}",\s*"radioGroupId":\s*"utg-output-choice-group-(?:[0-9]+|unknown_comment_id)"\} --> (?:Commit to this branch|Create a new PR)$|^<!-- \{"checkboxId":"custom-finishing-touch:harness%20docs%20parity-create-pr"\} --> harness docs parity$|^<!-- \{"checkboxId":\s*"[0-9a-f-]{36}"\} --> <strong title="Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts">Autofix</strong> · Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts$'
-                  skipDescriptionRegexFlags: i
+                  skipDescriptionRegex: '.*\([oO][pP][tT][iI][oO][nN][aA][lL]\).*|^<!-- \{"checkboxId":\s*"[0-9a-f-]{36}",\s*"radioGroupId":\s*"(?:utg|simplify)-output-choice-group-(?:[0-9]+|unknown_comment_id)"\} --> (?:Commit to this branch|Create a new PR)$|^<!-- \{"checkboxId":"custom-finishing-touch:harness%20docs%20parity-create-pr"\} --> harness docs parity$|^<!-- \{"checkboxId":\s*"[0-9a-f-]{36}"\} --> <strong title="Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts">Autofix</strong> · Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts$'
+
+    evidence:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+              with:
+                  persist-credentials: false
+                  ref: ${{ github.event.pull_request.head.sha }}
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+              with:
+                  persist-credentials: false
+                  ref: ${{ github.event.pull_request.base.sha }}
+                  path: base-contract
+            - name: Check evidence against the base template
+              run: |
+                  checker=base-contract/scripts/verify_pr.py
+                  # Bootstrap this change while the base branch still has the old form.
+                  if [ ! -f "$checker" ]; then
+                    checker=scripts/verify_pr.py
+                  fi
+                  python3 -I "$checker" base-contract/.github/PULL_REQUEST_TEMPLATE.md
