@@ -1,7 +1,7 @@
 id: pr-sdk-community-templates-2026-12-11
 tool: codex
 mode: draft
-task: "Use the Skills SDK pull request template as the shared master and support PR Shepherd. Update the shared security policy and align template references with the uppercase filename on main."
+task: "Use the Skills SDK pull request template as the shared master and support PR Shepherd. Update the shared security policy and align template references with the uppercase filename on main. Provide a shared accessibility page with reporting prompts and checks for different project types."
 constraints:
   - "Limit edits to the shared community repository and leave the pull request in draft."
   - "Preserve project overrides and separate local evidence from hosted results."
