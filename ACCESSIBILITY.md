@@ -28,9 +28,12 @@ For example, “In the settings window I can reach Cancel with the Tab key,
 but I cannot reach Save. I have to use a mouse to save my changes.”
 
 Remove personal details, credentials and private project content before
-sharing examples. For a suspected security issue, follow the affected
-project's security policy or the
-[shared private reporting guidance](https://github.com/jscraik/.github/blob/main/SECURITY.md).
+sharing examples.
+
+This inbox also receives conduct reports and security reports. Only the
+[security email fallback](https://github.com/jscraik/.github/blob/main/SECURITY.md)
+requires a brief, non-sensitive summary before sharing evidence. For security
+concerns, use the affected project's private reporting route first.
 
 ## What happens next
 
