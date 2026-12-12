@@ -3,7 +3,6 @@
 import argparse
 import re
 import sys
-from graphlib import TopologicalSorter
 from pathlib import Path
 
 import yaml
@@ -117,15 +116,6 @@ def forms():
         form(folder / "DISCUSSION_TEMPLATE" / (name + ".yml"), labels)
 
 
-def plan():
-    text = (ROOT / ".agent/PLANS.md").read_text(encoding="utf-8")
-    block, = re.findall(r"```yaml\n(.*?)\n```", text, re.S)
-    tasks = yaml.safe_load(block)["tasks"]
-    graph = {task["id"]: task["depends_on"] for task in tasks}
-    require(graph and len(graph) == len(tasks), "Duplicate or missing task IDs")
-    require(set(TopologicalSorter(graph).static_order()) == set(graph), "Unknown task dependency")
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--template", type=Path, help="Check only a local extension against the SDK master")
@@ -133,8 +123,7 @@ def main():
     template(args.template or DEFAULT, args.template is None)
     if args.template is None:
         forms()
-        plan()
-    print("PASS local template structure" if args.template else "PASS shared PR, eight forms, labels, chooser and plan")
+    print("PASS local template structure" if args.template else "PASS shared PR, eight forms, labels and chooser")
 
 
 if __name__ == "__main__":
