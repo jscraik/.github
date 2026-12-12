@@ -16,6 +16,10 @@ own security policy, follow that policy first.
    Include the repository name and a brief, non-sensitive summary. Ask for
    a suitable private transfer method before sharing sensitive evidence.
 
+The inbox also receives accessibility requests and conduct reports. The
+requirement to start with a non-sensitive summary applies only to the security
+email fallback.
+
 The shared policy does not enable private reporting in individual repositories.
 If you reached this page from another project, report to that project.
 
