@@ -35,6 +35,10 @@ If someone is in immediate danger, contact local emergency services first.
 
 Email <jscraik@brainwav.io> privately. You can report something you saw or
 experienced without confronting the person involved or opening a public issue.
+This inbox also receives accessibility requests and security reports. Only
+the [security email fallback](https://github.com/jscraik/.github/blob/main/SECURITY.md)
+requires a brief, non-sensitive summary before sharing evidence.
+
 Share only what you feel safe sharing. Useful details include:
 
 - The project, where the incident happened and roughly when.
