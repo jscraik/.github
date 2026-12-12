@@ -39,4 +39,4 @@ jobs:
                   if [ ! -f "$checker" ]; then
                     checker=scripts/verify_pr.py
                   fi
-                  python3 -I "$checker" base-contract/.github/pull_request_template.md
+                  python3 -I "$checker" base-contract/.github/PULL_REQUEST_TEMPLATE.md
