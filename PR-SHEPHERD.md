@@ -17,6 +17,13 @@ Before a check runs, record its actual state and the missing step. Use the
 approved creation and update route. A helper requirement cannot be waived by
 using the account default.
 
+Keep the disclosure in the PR description under **Evidence**. Use the
+**AI assistance** field to identify the tool, its contribution and what a
+person reviewed or still needs to review. If no AI was used, write “No AI
+assistance.” Keep exact commands, results and limitations in their evidence
+fields. Update both the disclosure and the checks when the work changes.
+This repository requires no separate prompt or session files.
+
 ## Review
 
 Compare the change against the original acceptance criteria. For each command
