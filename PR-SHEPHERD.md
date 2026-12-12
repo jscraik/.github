@@ -1,6 +1,6 @@
 # Pull requests with PR Shepherd
 
-Use the [shared PR template](.github/pull_request_template.md) where no local
+Use the [shared PR template](.github/PULL_REQUEST_TEMPLATE.md) where no local
 template applies. Its five sections and fields come from the
 [Skills SDK master](https://github.com/jscraik/skills-sdk/blob/acfdca1005cf3f54ec2b18b255e765271bc9ac66/.github/PULL_REQUEST_TEMPLATE.md).
 The account default keeps the seven checklist purposes and makes branch names,
