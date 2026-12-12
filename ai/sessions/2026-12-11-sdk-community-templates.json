@@ -16,6 +16,7 @@
     ".github/workflows/require-checklist.yml",
     "ACCESSIBILITY.md",
     "AGENTS.md",
+    "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
     "PR-SHEPHERD.md",
     "README.md",
@@ -35,5 +36,5 @@
     "git diff --check"
   ],
   "human_verification": "Pending maintainer review.",
-  "notes": "Approximate start. Local structural tests passed with a separate copy of the pinned SDK template. Maintainer wrappers unavailable. Hosted rendering and independent review pending. Follow-up review added evidence and checklist tests, provider-neutral templates and workflow pins. Five local test methods passed. The original time window covers the initial draft. On 12 December, reviewed shared security reporting and aligned all template paths with the uppercase filename on main. No reporting settings changed. Expanded ACCESSIBILITY.md with a reusable report, alternative contact route and project-specific checks. No conformance claim or live user testing."
+  "notes": "Approximate start. Local structural tests passed with a separate copy of the pinned SDK template. Maintainer wrappers unavailable. Hosted rendering and independent review pending. Follow-up review added evidence and checklist tests, provider-neutral templates and workflow pins. Five local test methods passed. The original time window covers the initial draft. On 12 December, reviewed shared security reporting and aligned all template paths with the uppercase filename on main. No reporting settings changed. Expanded ACCESSIBILITY.md with a reusable report, alternative contact route and project-specific checks. No conformance claim or live user testing. Updated the conduct and contribution guides on 12 December. No independent appeals contact was listed. Maintainer confirmation of the proposed process is pending."
 }
