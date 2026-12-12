@@ -109,10 +109,13 @@ The label-sync workflow is triggered by changes to its configured workflow or
 label manifest on `main`; it does not run for every unrelated push. Its current
 configuration keeps pruning disabled.
 
+<!-- AGENT-FIRST-WORKFLOW:START -->
 ## Portable validation
 
 The [shared PR template](.github/PULL_REQUEST_TEMPLATE.md) follows the Skills SDK
 master and supports [PR Shepherd](PR-SHEPHERD.md). Use Python 3.11+ with PyYAML 6
 and run `python3 scripts/verify-community.py` at the repository root. This checks
-the plan, templates and labels locally. GitHub rendering and live enforcement
-need separate verification.
+the templates, forms and label manifest locally. GitHub rendering and live enforcement
+need separate verification. For configured maintainer checks, follow
+[the verification instructions](AGENTS.md#verification).
+<!-- AGENT-FIRST-WORKFLOW:END -->
