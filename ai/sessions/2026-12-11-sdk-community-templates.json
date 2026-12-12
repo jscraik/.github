@@ -12,13 +12,14 @@
     ".github/ISSUE_TEMPLATE/02-feature-request.yml",
     ".github/ISSUE_TEMPLATE/03-documentation.yml",
     ".github/ISSUE_TEMPLATE/04-task.yml",
-    ".github/pull_request_template.md",
+    ".github/PULL_REQUEST_TEMPLATE.md",
     ".github/workflows/require-checklist.yml",
     "ACCESSIBILITY.md",
     "AGENTS.md",
     "CONTRIBUTING.md",
     "PR-SHEPHERD.md",
     "README.md",
+    "SECURITY.md",
     "ai/prompts/.template.yaml",
     "ai/prompts/2026-12-11-sdk-community-templates.yaml",
     "ai/sessions/.template.json",
@@ -34,5 +35,5 @@
     "git diff --check"
   ],
   "human_verification": "Pending maintainer review.",
-  "notes": "Approximate start. Local structural tests passed with a separate copy of the pinned SDK template. Maintainer wrappers unavailable. Hosted rendering and independent review pending. Follow-up review added evidence and checklist tests, provider-neutral templates and workflow pins. Five local test methods passed. The original time window covers the initial draft."
+  "notes": "Approximate start. Local structural tests passed with a separate copy of the pinned SDK template. Maintainer wrappers unavailable. Hosted rendering and independent review pending. Follow-up review added evidence and checklist tests, provider-neutral templates and workflow pins. Five local test methods passed. The original time window covers the initial draft. On 12 December, reviewed shared security reporting and aligned all template paths with the uppercase filename on main. No reporting settings changed."
 }
