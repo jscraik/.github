@@ -9,13 +9,9 @@ and template before preparing any downstream change. Keep each project's licence
 review requirements and command owners intact. Do not assume that files served
 by GitHub are present in a checkout.
 
-For an AI-assisted PR in this repository, retain a safe task description and
-session summary under [ai/](ai/README.md). Reference both under Evidence.
-Do not publish raw chats, private receipts or personal workstation paths.
-
-Stop before publishing an AI-assisted change if either record cannot be
-committed safely. Follow [the AI record guide](ai/README.md) for names and
-required fields. Record human review separately from automated checks.
+Record AI assistance and validation in the PR description under **Evidence**.
+Follow [PR Shepherd](PR-SHEPHERD.md#writer). Do not commit prompts or session
+logs. Keep private receipts, raw transcripts and personal paths out of the PR.
 
 <!-- AGENT-FIRST-SCAFFOLD:START -->
 ## Verification
