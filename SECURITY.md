@@ -1,63 +1,88 @@
-# Security Policy
+# Security policy
 
-## Supported versions
+**Report suspected security problems privately.** Do not post sensitive details
+in public issues, discussions, pull requests or review comments.
 
-We provide security fixes for the following versions:
+This is the shared reporting policy for repositories owned by
+[jscraik](https://github.com/jscraik). If the affected project publishes its
+own security policy, follow that policy first.
 
-| Version line | Supported |
-|------------:|:----------|
-| Latest release | ✅ |
-| Previous minor | ⚠️ Security fixes only (best effort) |
-| Older versions | ❌ |
+## How to report
 
-> Note: Support policy may vary by repository. Check the specific repo's README for details.
+1. Open the **affected repository** on GitHub. Under **Security**, select
+   **Advisories** and then **Report a vulnerability** if that button is available.
+   Keep the conversation in the private report.
+2. If that route is unavailable or inaccessible, email <jscraik@brainwav.io>.
+   Include the repository name and a brief, non-sensitive summary. Ask for
+   a suitable private transfer method before sharing sensitive evidence.
 
-## Reporting a vulnerability
+The shared policy does not enable private reporting in individual repositories.
+If you reached this page from another project, report to that project.
 
-**Do not open a public issue** for security vulnerabilities.
+## What to include
 
-Use one of these private reporting channels:
+- Repository, affected component and release, tag or commit if known.
+- Environment and relevant configuration, including whether defaults were used.
+- What you expected, what you observed and who or what could be affected.
+- The minimum safe steps or redacted example needed to explain the behaviour.
+  A working exploit is not required.
+- Optional suggestions for mitigation and whether you want public credit.
 
-1. **GitHub Security Advisories / Private Vulnerability Reporting** (preferred, if enabled)
-2. Email: **<jscraik@brainwav.io>**
+Replace real credentials, tokens, account details, personal information and
+private content with synthetic examples. Check screenshots, logs, traces and
+AI conversations for sensitive material before sharing. Omit raw transcripts,
+private source and production data. If sensitive information is exposed,
+stop collecting it and report where it appeared without copying it.
 
-### What to include
+## Supported versions and configurations
 
-- A clear description of the vulnerability and impact
-- Steps to reproduce / proof of concept (as safe as possible)
-- Affected versions/commits
-- Any suggested fixes or mitigations
-- Your preferred public credit name (optional)
+Check the affected project's security policy, README and release notes for
+supported versions, maintenance branches, deployment modes and backport rules.
+Projects without releases can identify affected code by commit. If support
+is unclear, report the issue with the version you used. Maintainers will
+assess applicability. This shared policy sets no universal release window
+or guarantee of a backport.
 
-### Response expectations
+## What to report
 
-We'll acknowledge receipt as soon as practical and coordinate next steps. Timelines may vary depending on severity and maintainer availability.
+Report suspected failures in project code, official releases, default
+configurations or documented integrations. Explain which user, maintainer,
+automated process or external service was involved and what boundary was crossed.
+Examples include the following.
 
-## Coordinated disclosure
+- A user can see another user's private data or perform an action outside
+  their permissions.
+- An agent, skill or plugin treats a document, model output or tool response
+  as permission to act beyond the user's request.
+- A development tool or CI workflow exposes private material in logs or
+  artefacts, changes files outside the agreed scope or publishes without
+  the required approval.
 
-We prefer coordinated disclosure:
+Where applicable, project maintainers should document supported environments,
+trusted inputs, permission limits, data handling and release approvals locally.
+Report a concern even if a boundary is unclear. Describe any assumptions.
 
-- We'll work on a fix and release
-- We'll publish an advisory when appropriate
-- We'll coordinate credit (if desired)
+For an issue entirely within a third-party service, use that provider's private
+reporting route. If this project's integration contributes to the impact,
+report that portion here as well. Use the project's ordinary support route
+for non-sensitive bugs with no security impact.
 
-## Scope
+## Good-faith research and limits
 
-This policy applies to:
+We welcome responsible reports. Limit checks to environments and data you own
+or have explicit permission to use. This policy grants no permission to test
+other people's systems or accounts, or to access private data. Avoid disruption,
+destructive actions, social engineering and physical testing. Stop if you
+encounter unexpected access or risk of harm. Ask privately if scope is unclear.
 
-- This repository's code and official release artifacts
-- Vulnerabilities in default configurations and documented integrations
+## What happens next
 
-Out of scope (unless clearly exploitable in common usage):
+Maintainers aim to acknowledge reports as soon as practical, assess the impact
+and affected versions, and request clarification through the private channel.
+If confirmed, maintainers will coordinate a fix or mitigation, discuss release
+and disclosure timing with the reporter, and publish an advisory when appropriate.
+Please keep details private while that coordination takes place.
 
-- Vulnerabilities requiring unlikely user behavior
-- Issues in third-party services not controlled by the project
-- Social engineering, phishing, and physical attacks
-
-## Safe harbor
-
-We support good-faith security research intended to improve the safety of users. Please avoid:
-
-- Privacy violations
-- Data destruction
-- Service disruption (DoS)
+Response and remediation times depend on impact, available maintainers and
+project support. If you need an update, follow up in the same private thread.
+Maintainers will discuss credit preferences before naming a reporter publicly.
