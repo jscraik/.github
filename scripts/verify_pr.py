@@ -13,6 +13,19 @@ EMPTY = re.compile(r"(?:tbd|todo|none|pending|n[./]?a\.?|not applicable|unknown|
 RESULT = re.compile(r"\b(pass(?:ed)?|fail(?:ed)?|blocked|not run)\b", re.I)
 
 
+# Match comments and fences in source order so neither can open inside the other.
+HIDDEN = re.compile(
+    r"<!--.*?(?:-->|\Z)"
+    r"|^ {0,3}(?P<fence>(?P<marker>[`~])(?P=marker){2,})[^\n]*(?:\n|\Z)"
+    r".*?(?:^ {0,3}(?P=fence)(?P=marker)*[ \t]*$|\Z)",
+    re.M | re.S,
+)
+INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+TESTED_SHA = re.compile(r"\b([0-9a-f]{40})\b")
+GAP = re.compile(r"(?:[;,.]?[ \t]+\b(?:gap|reason|difference|explanation):[ \t]*"
+                 r"|[ \t]+\bbecause[ \t]+)", re.I)
+
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)
@@ -20,8 +33,7 @@ def require(ok, message):
 
 def sections(text):
     text = text.replace("\r\n", "\n")
-    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
-    text = re.sub(r"(?ms)^ {0,3}(```+|~~~+)[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)", "", text)
+    text = HIDDEN.sub("", text)
     parts = re.split(r"^## (.+)$", text, flags=re.M)
     require(parts[1::2] == SECTIONS, "Restore the five template headings in order")
     return dict(zip(SECTIONS, parts[2::2], strict=True))
@@ -51,12 +63,14 @@ def fields(expected, supplied):
 
 
 def check_result(value):
-    match = RESULT.search(value)
+    commands = list(INLINE_CODE.finditer(value))
+    prose = INLINE_CODE.sub(lambda code: " " * len(code[0]), value)
+    match = RESULT.search(prose)
     require(match, "Record pass, fail, blocked or not run for each command")
     if match[0].lower() in ("blocked", "not run"):
-        require(meaningful(value[match.end():]), "Explain why validation was blocked or not run")
+        require(meaningful(value[match.end():].lstrip(" :;–—-")), "Explain why validation was blocked or not run")
     else:
-        require(re.search(r"`[^`\n]+`", value), "Put the exact command in backticks")
+        require(commands, "Put the exact command in backticks")
 
 
 def check(template, body, head, base):
@@ -70,7 +84,13 @@ def check(template, body, head, base):
         for field, sha in (("Head SHA", head), ("Base SHA", base)):
             require(data[field][0].strip("`") == sha, f"Refresh {field} for this PR")
         tested = data["Tested SHA and environment"][0]
-        require(re.search(r"\b[0-9a-f]{40}\b.+\w", tested), "Give the full tested SHA and environment")
+        sha = TESTED_SHA.search(tested)
+        after_sha = tested[sha.end():].lstrip("`") if sha else ""
+        gap = GAP.search(after_sha)
+        environment = after_sha[:gap.start()] if gap else after_sha
+        require(sha and meaningful(environment), "Give the full tested SHA and environment")
+        if sha[1] != head:
+            require(gap and meaningful(after_sha[gap.end():]), "Explain the tested SHA difference with '; gap: <reason>'")
         for command in data["Command"]:
             check_result(command)
     else:

@@ -61,7 +61,8 @@ A local extension may add items while retaining the SDK or shared checklist.
 
 Use the template on the base branch. Keep each field's answer on the same line.
 Use full commit IDs for Base SHA and Head SHA. Give the full tested commit ID
-followed by the environment. Explain any difference from the head. For example,
+followed by the environment. If it differs from the head, add
+`; gap: <reason>` after the environment on the same line. For example,
 ``- Command: `python3 scripts/verify-community.py` → pass`` records one run.
 Repeat the Command field for other runs. For a blocked or unrun command,
 give the reason after the outcome. Remove private paths and sensitive output.

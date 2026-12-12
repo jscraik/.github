@@ -50,6 +50,13 @@ class TemplateTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         CHECK["template"](path, True)
 
+    def test_extension_with_fenced_html(self):
+        example = "<!--\n```html\n## Hidden heading\n-->\n```html\n<!-- literal opener\n````\n"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "extension.md"
+            path.write_text(example + SOURCE, encoding="utf-8")
+            CHECK["template"](path, False)
+
     def test_unrelated_tasks(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "wrong.md"
@@ -76,6 +83,16 @@ class DescriptionTests(unittest.TestCase):
         VERIFY(SOURCE, example(), HEAD, BASE)
         VERIFY(SOURCE, example().replace("→ pass", "→ pass\n- Command: blocked because offline"), HEAD, BASE)
 
+    def test_longer_fence_closer(self):
+        for marker in ("`", "~"):
+            with self.subTest(marker=marker):
+                fenced = f"{marker * 3}md\n## Hidden heading\n{marker * 4}  \n"
+                VERIFY(SOURCE, fenced + example(), HEAD, BASE)
+
+    def test_explained_revision_gap(self):
+        body = example().replace(HEAD + " Linux", BASE + " Linux; gap: head only changes docs")
+        VERIFY(SOURCE, body, HEAD, BASE)
+
     def test_reject_incomplete_evidence(self):
         cases = [
             ("Head SHA: " + HEAD, "Head SHA: " + BASE),
@@ -86,6 +103,11 @@ class DescriptionTests(unittest.TestCase):
             ("- [x] Core", "- [x] Different"),
             ("→ pass", "→ blocked"),
             ("→ pass", "→ pending"),
+            ("` → pass", " --expect=pass`"),
+            ("→ pass", "→ blocked: TBD"),
+            ("→ pass", "→ not run"),
+            (HEAD + " Linux", BASE + " Linux"),
+            (HEAD + " Linux", BASE + " Linux; gap: TBD"),
             ("Tested SHA and environment: " + HEAD, "Tested SHA and environment:"),
             ("- Command:", "- Missing:"),
         ]

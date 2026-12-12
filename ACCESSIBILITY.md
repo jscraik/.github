@@ -3,6 +3,9 @@
 If you cannot complete a task or need information in another format, email
 <jscraik@brainwav.io>. Include the project name and what would help. You can
 ask for help without a GitHub account, a screenshot or a medical explanation.
+This inbox also receives private conduct reports and serves as the fallback
+for security reports. Send only a non-sensitive summary when using the
+security fallback.
 
 This is the shared guidance for projects maintained by
 [jscraik](https://github.com/jscraik). Use the affected project's own

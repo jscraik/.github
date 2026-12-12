@@ -16,6 +16,11 @@ own security policy, follow that policy first.
    Include the repository name and a brief, non-sensitive summary. Ask for
    a suitable private transfer method before sharing sensitive evidence.
 
+The same inbox receives [accessibility reports](https://github.com/jscraik/.github/blob/main/ACCESSIBILITY.md)
+and [conduct reports](https://github.com/jscraik/.github/blob/main/CODE_OF_CONDUCT.md#reporting).
+For those reports, follow the linked guidance. The non-sensitive summary
+requirement applies to the security fallback above.
+
 The shared policy does not enable private reporting in individual repositories.
 If you reached this page from another project, report to that project.
 

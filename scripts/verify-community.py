@@ -54,27 +54,27 @@ def check_fields(body, expected):
     require([name for name in fields if name in order] == order, f"Missing, repeated or reordered fields in {expected}")
 
 
-def outside_examples(text):
-    """Only accept fields outside Markdown fences, including unclosed blocks."""
-    fence = ""
-    for line in text.splitlines():
-        if fence:
-            close = line.rstrip().lstrip(" ") if not line.startswith("    ") else ""
-            if len(close) >= len(fence) and not close.strip(fence[0]):
-                fence = ""
-            continue
-        match = re.match(r"^ {0,3}(```+|~~~+)", line)
-        if match:
-            fence = match[1]
-        else:
-            yield line
+# Match comments and fences in source order so neither can open inside the other.
+HIDDEN = re.compile(
+    r"<!--.*?(?:-->|\Z)|-->"
+    r"|^ {0,3}(?P<fence>(?P<marker>[`~])(?P=marker){2,})[^\n]*(?:\n|\Z)"
+    r".*?(?:^ {0,3}(?P=fence)(?P=marker)*[ \t]*$|\Z)",
+    re.M | re.S,
+)
+
+
+def hide_example_or_comment(match):
+    if match["fence"] is None:
+        comment = match[0]
+        require(comment.startswith("<!--") and comment.endswith("-->")
+                and "<!--" not in comment[4:-3] and len(comment) >= 7,
+                "Unclosed or unmatched comment")
+    return ""
 
 
 def template(path, shared):
     raw = path.read_text(encoding="utf-8")
-    require(raw.count("<!--") == raw.count("-->"), "Unclosed comment")
-    visible = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
-    visible = "\n".join(outside_examples(visible))
+    visible = HIDDEN.sub(hide_example_or_comment, raw)
     parts = re.split(r"^## ([^\n]+)$", visible, flags=re.M)
     require(parts[1::2] == list(MASTER), "Expected the five Skills SDK headings in order")
     for heading, body in zip(parts[1::2], parts[2::2], strict=True):
