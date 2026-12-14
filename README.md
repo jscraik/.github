@@ -82,11 +82,19 @@ enforcement and [PR labelling](.github/workflows/pr-labeler.yml) with local
 [path rules](.github/labeler.yml). Verify a real run before requiring a check.
 GitHub also supports [organisation workflow templates](https://docs.github.com/en/actions/how-tos/reuse-automations/create-workflow-templates).
 
-[Label sync](.github/workflows/label-sync.yml) targets named repositories.
-Before extending it, check for renamed or archived targets and review
-`LABEL_SYNC_TOKEN` permissions. Changes to the workflow or [label manifest](.github/labels.yml)
-on `main` trigger sync with pruning disabled. Verify destination labels
-before using them in forms.
+[Label sync](.github/workflows/label-sync.yml) runs daily, on manual dispatch
+and after changes to the [manifest](.github/labels.yml) or sync code on `main`.
+It covers enabled, unarchived repositories owned by jscraik, including private
+projects and excluding forks. It creates or updates shared labels by name,
+preserves other labels and checks the result. Removing a manifest entry leaves
+the label in place. Case-only conflicts require manual review.
+
+Give the owner's `LABEL_SYNC_TOKEN` metadata read and Issues write access to
+all repositories, including future ones. Run `python3 scripts/sync_labels.py --minimum 23`
+with the owner's GitHub CLI login to check without writing. Compare the project
+count with Actions. The minimum guards against reduced visibility but cannot
+detect every hidden repository. Review it after archiving projects. Rerun after
+correcting access or drift. Successful changes persist across retries.
 
 <!-- AGENT-FIRST-WORKFLOW:START -->
 ## Portable validation
