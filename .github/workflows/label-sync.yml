@@ -51,6 +51,7 @@ jobs:
                       jscraik/Cortex-OS
                       jscraik/brainwav-code-ios-ap
                       jscraik/ai-engineering-roadmap
+                      jscraik/dots
 
                   # Safety: start with prune disabled to avoid deleting existing labels unexpectedly.
                   # Once stable, set prune: true to enforce exact label parity.
