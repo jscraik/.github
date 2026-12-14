@@ -1,5 +1,6 @@
 """Exercise label mutations without contacting GitHub."""
 
+import io
 import json
 import tempfile
 import unittest
@@ -105,7 +106,23 @@ class DiscoveryTests(unittest.TestCase):
 
     def test_wrong_identity(self):
         with patch.object(sync, "github", return_value='{"login":"other"}'):
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(sync.InventoryError, "Token account"):
+                sync.discover(1)
+
+    def test_insufficient_visibility_reports_only_counts(self):
+        rows = [dict(self.repo, name="sensitive-project")]
+        with patch.object(sync, "github", return_value='{"login":"jscraik"}'), patch.object(sync, "rows", return_value=rows):
+            with patch("sys.stdout", new_callable=io.StringIO) as out, patch("sys.stderr", new_callable=io.StringIO) as err:
+                with patch("sys.argv", ["sync_labels.py", "--minimum", "2", "--apply"]):
+                    self.assertEqual(sync.main(), 1)
+        self.assertIn("active 1, private active 1", out.getvalue())
+        self.assertIn("at least 2", err.getvalue())
+        self.assertNotIn("sensitive-project", out.getvalue() + err.getvalue())
+
+    def test_repeated_id_blocks_sync(self):
+        rows = [self.repo, dict(self.repo, name="another")]
+        with patch.object(sync, "github", return_value='{"login":"jscraik"}'), patch.object(sync, "rows", return_value=rows):
+            with self.assertRaisesRegex(sync.InventoryError, "Duplicate repository"):
                 sync.discover(1)
 
     def test_drift_fails_but_other_projects_are_checked(self):
