@@ -1,17 +1,16 @@
 # Maintaining the shared GitHub defaults
 
-Read [the contribution guide](CONTRIBUTING.md) and [the shared PR template](.github/PULL_REQUEST_TEMPLATE.md).
-For changes to a template, review [the PR Shepherd contract](PR-SHEPHERD.md).
-For support and private reporting, follow [Support](SUPPORT.md) and [Security](SECURITY.md).
+Read [Contributing](CONTRIBUTING.md) and the [shared PR template](.github/PULL_REQUEST_TEMPLATE.md).
+For template changes, read [PR Shepherd](PR-SHEPHERD.md). For help or private
+reports, follow [Support](SUPPORT.md) and [Security](SECURITY.md).
 
-Keep changes on a dedicated branch. Read the target repository's own instructions
-and template before preparing any downstream change. Keep each project's licence,
-review requirements and command owners intact. Do not assume that files served
-by GitHub are present in a checkout.
+Use a dedicated branch. Before changing another repository, read its instructions
+and template. Preserve its licence, review requirements and command owners.
+Files shown on GitHub may be absent from the checkout.
 
-Record AI assistance and validation in the PR description under **Evidence**.
-Follow [PR Shepherd](PR-SHEPHERD.md#writer). Do not commit prompts or session
-logs. Keep private receipts, raw transcripts and personal paths out of the PR.
+Follow [PR Shepherd](PR-SHEPHERD.md#writer). Record AI assistance and validation
+under **Evidence** in the PR. Never commit prompts or session logs. Omit private
+receipts, raw transcripts and personal paths from the description.
 
 <!-- AGENT-FIRST-SCAFFOLD:START -->
 ## Verification

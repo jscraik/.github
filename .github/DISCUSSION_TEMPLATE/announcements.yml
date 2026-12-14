@@ -3,37 +3,33 @@ body:
   - type: markdown
     attributes:
       value: |
-        Maintainers: use this template for releases, deprecations, and major updates.
+        For maintainers announcing releases, deprecations or major changes.
 
   - type: textarea
     id: summary
     attributes:
-      label: Summary
-      description: One-paragraph overview.
+      label: "What's changing and who does it affect?"
     validations:
       required: true
 
   - type: textarea
     id: details
     attributes:
-      label: Details
-      description: Describe who is affected, what changes, migration steps and how to recover.
+      label: "What should people do?"
+      description: "Include migration and recovery steps."
     validations:
       required: true
 
   - type: input
     id: version
     attributes:
-      label: Version / tag / date
-      placeholder: "e.g., v2.4.0"
+      label: "Version, tag or date"
     validations:
       required: false
 
   - type: input
     id: links
     attributes:
-      label: Links
-      description: Release notes, changelog, docs, etc.
-      placeholder: "https://..."
+      label: "Release notes or docs"
     validations:
       required: false

@@ -1,5 +1,5 @@
 name: "Bug report"
-description: "Report a reproducible problem"
+description: "Report a bug we can reproduce"
 title: "[Bug]: "
 labels: ["type: bug", "status: needs-triage"]
 
@@ -7,73 +7,59 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug.
-
-        **Security note:** If you believe this is a security vulnerability, do **not** file it publicly.
-        Use the **Security vulnerability report** link instead.
+        Thanks for reporting this. For security issues, use **Security vulnerability report** and keep details private.
 
   - type: textarea
     id: summary
     attributes:
-      label: Summary
-      description: "What happened, and what did you expect?"
-      placeholder: "Clear, concise description."
+      label: "What were you trying to do?"
     validations:
       required: true
 
   - type: textarea
     id: repro
     attributes:
-      label: Steps to reproduce
-      description: "Exact steps so we can reproduce."
-      placeholder: |
-        1. Start with ...
-        2. Run ...
-        3. Observe ...
+      label: "How can we reproduce it?"
+      description: "List the shortest steps, including any commands."
     validations:
       required: true
 
   - type: textarea
     id: expected
     attributes:
-      label: Expected behavior
+      label: "What did you expect?"
     validations:
       required: true
 
   - type: textarea
     id: actual
     attributes:
-      label: Actual behavior
+      label: "What happened instead?"
     validations:
       required: true
 
   - type: input
     id: version
     attributes:
-      label: Version / Commit SHA
-      description: "Release tag, commit hash, container image tag, etc."
-      placeholder: "e.g., v1.2.3 or 1a2b3c4"
+      label: "Which version or commit?"
+      description: "If you're unsure, tell us how you installed it."
+      placeholder: "v1.2.3 or 1a2b3c4"
     validations:
       required: true
 
   - type: textarea
     id: environment
     attributes:
-      label: Environment
-      description: "OS, arch, runtime, and anything relevant."
-      placeholder: |
-        - OS:
-        - CPU/Arch:
-        - Runtime (node/go/python/java/etc):
-        - Install method (pkg manager/container/source):
+      label: "Your setup"
+      description: "Operating system, processor and runtime versions."
     validations:
       required: false
 
   - type: textarea
     id: logs
     attributes:
-      label: Logs / traces
-      description: "Include the smallest redacted excerpt and the command that produced it. Remove private paths and account details."
+      label: "Logs or traces"
+      description: "Share the command and only the relevant lines. Remove secrets, private paths and personal details."
       render: shell
     validations:
       required: false
@@ -81,8 +67,7 @@ body:
   - type: dropdown
     id: regression
     attributes:
-      label: Regression?
-      description: "Did this work in a previous version?"
+      label: "Did it work before?"
       options:
         - "Unknown"
         - "Yes (worked before)"
@@ -93,7 +78,7 @@ body:
   - type: dropdown
     id: impact
     attributes:
-      label: Impact
+      label: "How much does this affect you?"
       options:
         - "Blocking"
         - "High"
@@ -105,10 +90,9 @@ body:
   - type: checkboxes
     id: preflight
     attributes:
-      label: Pre-flight checklist
-      description: "Please confirm:"
+      label: Before you submit
       options:
-        - label: "I searched existing issues/discussions and did not find a duplicate."
+        - label: "I searched issues and discussions and found no duplicate."
           required: true
         - label: "This is not a security vulnerability disclosure."
           required: true
