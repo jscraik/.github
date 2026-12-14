@@ -1,5 +1,4 @@
-# .github/workflows/label-sync.yml
-name: Sync labels (org-wide)
+name: Sync and verify shared labels
 
 on:
     push:
@@ -7,51 +6,35 @@ on:
         paths:
             - ".github/labels.yml"
             - ".github/workflows/label-sync.yml"
+            - "scripts/sync_labels.py"
+            - "scripts/test_sync_labels.py"
+    schedule:
+        - cron: "37 4 * * *"
+    workflow_dispatch:
 
 permissions:
     contents: read
 
+concurrency:
+    group: shared-label-sync
+    cancel-in-progress: false
+
 jobs:
     sync:
+        if: github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
+        timeout-minutes: 100
         steps:
-            - uses: actions/checkout@v4
-
-            - name: Ensure GitHub CLI is installed
-              run: bash scripts/ensure-gh-cli.sh
-            - name: Sync labels to repositories
-              uses: micnncim/action-label-syncer@v1
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
               with:
-                  manifest: .github/labels.yml
-
-                  # IMPORTANT:
-                  # - For cross-repo operations, use a PAT (fine-grained preferred) in secrets.
-                  # - The default GITHUB_TOKEN typically cannot write to other repos.
-                  token: ${{ secrets.LABEL_SYNC_TOKEN }}
-
-                  # List repos to sync. Keep this list authoritative.
-                  repository: |
-                      jscraik/aStudio
-                      jscraik/CodexMonitor
-                      jscraik/ralph-gold
-                      jscraik/SkillsInspector
-                      jscraik/wSearch
-                      jscraik/Agent-Skills
-                      jscraik/xKit
-                      jscraik/recon-workbench
-                      jscraik/gKit
-                      jscraik/jscraik
-                      jscraik/rSearch
-                      jscraik/CortexD
-                      jscraik/xmKit
-                      jscraik/zSearch
-                      jscraik/CortexA
-                      jscraik/sbrainwav-governance-canary
-                      jscraik/prompt-op
-                      jscraik/Cortex-OS
-                      jscraik/brainwav-code-ios-ap
-                      jscraik/ai-engineering-roadmap
-
-                  # Safety: start with prune disabled to avoid deleting existing labels unexpectedly.
-                  # Once stable, set prune: true to enforce exact label parity.
-                  prune: false
+                  persist-credentials: false
+                  ref: refs/heads/main
+            - name: Install manifest reader
+              run: |
+                  python3 -m pip install --only-binary=:all: --target "$RUNNER_TEMP/label-deps" PyYAML==6.0.3
+            - name: Test reconciliation without credentials
+              run: PYTHONPATH="$RUNNER_TEMP/label-deps" python3 -B -m unittest discover -s scripts -p test_sync_labels.py
+            - name: Reconcile and verify active projects
+              env:
+                  GH_TOKEN: ${{ secrets.LABEL_SYNC_TOKEN }}
+              run: PYTHONPATH="$RUNNER_TEMP/label-deps" python3 scripts/sync_labels.py --minimum 23 --apply
