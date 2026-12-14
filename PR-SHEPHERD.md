@@ -34,7 +34,7 @@ ID first, then the environment. If you tested a different commit from the
 head, append `Gap: <reason>` on that line.
 
 Repeat **Command** for each run, with the environment, scope and result.
-For example, ``- Command: `python3 scripts/verify-community.py` → pass``.
+For example, ``- Command: `python3 scripts/verify-community.py` → pass; Linux, Python 3.11.9, PyYAML 6.0.1; shared PR template, forms, labels and issue chooser``.
 For `blocked` or `not run`, give the reason after the result.
 Remove private paths, receipts and sensitive output.
 
