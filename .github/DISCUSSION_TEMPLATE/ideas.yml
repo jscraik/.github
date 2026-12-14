@@ -3,43 +3,41 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use this category to propose new ideas or improvements.
-        For confirmed bugs, use the Bug Report issue form instead.
+        Found a bug? Use the Bug report form.
 
   - type: textarea
     id: problem
     attributes:
-      label: Problem
-      description: What problem are you trying to solve? Who is affected?
+      label: "What problem would this solve, and for whom?"
     validations:
       required: true
 
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed solution
-      description: Give an example of the desired outcome, constraints and how to recognise success.
+      label: "How would your idea work?"
+      description: "Give an example, any limits and how to tell it works."
     validations:
       required: true
 
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives considered
+      label: "What else might work?"
     validations:
       required: false
 
   - type: textarea
     id: risks
     attributes:
-      label: Risks / compatibility / security considerations
+      label: "Any compatibility, privacy or security concerns?"
     validations:
       required: false
 
   - type: checkboxes
     id: checks
     attributes:
-      label: Checklist
+      label: Before you post
       options:
         - label: I searched for existing similar ideas.
           required: true

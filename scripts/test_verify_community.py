@@ -10,6 +10,39 @@ CHECK = runpy.run_path(str(Path(__file__).with_name("verify-community.py")))
 SOURCE = CHECK["DEFAULT"].read_text(encoding="utf-8")
 
 
+SDK_EXAMPLE = """## Summary
+- Problem:
+- Change:
+- Intended outcome:
+- Out of scope:
+## Impact and risk
+- Public API impact:
+- Schema impact:
+- Provider impact:
+- Runtime impact:
+- Distribution impact:
+- Compatibility impact:
+- Risk and rollback:
+## Evidence
+- Before:
+- After:
+- Operator path:
+- Evidence:
+- Untested paths and limitations:
+- Regression coverage:
+- Untested or blocked paths:
+## Reviewer focus
+- Reviewer focus:
+## Readiness
+- Create readiness:
+- Update readiness:
+- Guarded body refresh:
+- CodeRabbit:
+- Codex:
+- Unresolved findings:
+"""
+
+
 class TemplateTests(unittest.TestCase):
     def test_shared(self):
         CHECK["template"](CHECK["DEFAULT"], True)
@@ -39,7 +72,9 @@ class TemplateTests(unittest.TestCase):
     def test_reject_drift(self):
         cases = [
             ("## Evidence", "## Proof"),
-            ("- Problem:", "- Problem:\n- Problem:"),
+            ("- Problem and who it affects:", "- Problem and who it affects:\n- Problem and who it affects:"),
+            ("- Command:", "- Command: pass"),
+            ("- Before:", "- Unrelated:\n- Before:"),
             ("- Command:", ""),
             ("- Visual evidence:", "<!-- - Visual evidence: -->"),
             ("- Head SHA:", "```text\n- Head SHA:\n```"),
@@ -66,6 +101,17 @@ class TemplateTests(unittest.TestCase):
             path = Path(directory) / "extension.md"
             path.write_text(example + SOURCE, encoding="utf-8")
             CHECK["template"](path, False)
+
+    def test_sdk_extension_keeps_its_own_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sdk.md"
+            path.write_text(SDK_EXAMPLE + "".join(f"- [ ] {task}\n" for task in CHECK["SDK_TASKS"]))
+            CHECK["template"](path, False)
+            with self.assertRaises(ValueError):
+                CHECK["template"](path, True)
+            path.write_text(path.read_text().replace("- Schema impact:", ""))
+            with self.assertRaises(ValueError):
+                CHECK["template"](path, False)
 
     def test_unrelated_tasks(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -132,8 +178,8 @@ class DescriptionTests(unittest.TestCase):
         cases = [
             ("Head SHA: " + HEAD, "Head SHA: " + BASE),
             ("Base SHA: " + BASE, "Base SHA: " + HEAD),
-            ("Evidence: Checked the guide", "Evidence: <!-- hidden -->"),
-            ("Evidence: Checked the guide", "Evidence: TBD"),
+            ("AI assistance: Checked the guide", "AI assistance: <!-- hidden -->"),
+            ("AI assistance: Checked the guide", "AI assistance: TBD"),
             ("- [x] Core", "- [ ] Core"),
             ("- [x] Core", "- [x] Different"),
             ("→ pass", "→ blocked"),
@@ -151,3 +197,34 @@ class DescriptionTests(unittest.TestCase):
                 self.assertIn(old, example())
                 with self.assertRaises(ValueError):
                     VERIFY(SOURCE, example().replace(old, new, 1), HEAD, BASE)
+
+
+class FormTests(unittest.TestCase):
+    def test_all_forms(self):
+        CHECK["forms"]()
+
+    def test_required_answers_and_declarations(self):
+        folder = CHECK["ROOT"] / ".github"
+        for name in CHECK["REQUIRED"]:
+            path, = folder.glob(f"*_TEMPLATE/{name}.yml")
+            fields = CHECK["load"](path)["body"]
+            inputs = {item["id"]: item for item in fields if "id" in item}
+            for key, field in inputs.items():
+                self.check_rules(name, inputs, key, field)
+
+    def check_rules(self, name, inputs, key, field):
+        options = field["attributes"].get("options", [])
+        for rule in [field.get("validations", {}), *options]:
+            if isinstance(rule, dict) and rule.get("required") is True:
+                with self.subTest(form=name, field=key), self.assertRaises(ValueError):
+                    rule["required"] = False
+                    CHECK["check_required"](name, inputs)
+                rule["required"] = True
+
+    def test_missing_security_confirmation(self):
+        path = CHECK["ROOT"] / ".github/ISSUE_TEMPLATE/02-feature-request.yml"
+        inputs = {row["id"]: row for row in CHECK["load"](path)["body"] if "id" in row}
+        options = inputs["preflight"]["attributes"]["options"]
+        options[1]["label"] = "I can help with testing."
+        with self.assertRaises(ValueError):
+            CHECK["check_required"]("02-feature-request", inputs)

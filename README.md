@@ -1,12 +1,12 @@
 # Shared GitHub community files
 
-This public repository supplies defaults for [jscraik](https://github.com/jscraik)'s
-public and private repositories. Start with the project's README and local policies.
+Start with the project's README and local policies. This public repository
+provides defaults for [jscraik](https://github.com/jscraik)'s public and private repositories.
 
-- For help or an inaccessible reporting route, see [Support](SUPPORT.md) or email <jscraik@brainwav.io>.
-- For a bug or feature request, use the affected project's issue chooser.
-- For a suspected vulnerability, follow the project's security policy or the
-  [shared security policy](SECURITY.md). Keep details out of public issues.
+- **Need help or can't use a form?** See [Support](SUPPORT.md) or email <jscraik@brainwav.io>.
+- **Found a bug or have a feature request?** Open an issue in the affected project.
+- **Suspect a security problem?** Report it privately using the project's policy
+  or the [shared security policy](SECURITY.md). Keep details out of public issues.
 
 ## Shared policies and templates
 
@@ -20,75 +20,73 @@ public and private repositories. Start with the project's README and local polic
 
 ## How GitHub chooses a default
 
-GitHub checks the destination repository first. For files that allow several
-locations, it checks `.github/`, the repository root and then `docs/`. If the
-file is missing, GitHub repeats that search here. Files with a prescribed
-location follow their own rules. See [GitHub's default community file rules](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file).
+GitHub checks the project first, then this repository. For files with several
+possible locations, it looks in `.github/`, the root and `docs/`, in that order.
+Some files have a fixed location. See [GitHub's default community file rules](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file).
 
-- A valid local form or even a local `.github/ISSUE_TEMPLATE/config.yml` replaces
-  the **entire shared issue chooser**. Check all forms and labels together.
-- Discussion forms belong in `.github/DISCUSSION_TEMPLATE/`. Enable Discussions
-  in the destination and match the category slugs. Funding uses `.github/FUNDING.yml`.
-- Private vulnerability reporting depends on project settings. This repository
-  leaves GitHub's built-in form in place. A [custom reporting form](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository)
+- **Issues** — One valid local form or a local `.github/ISSUE_TEMPLATE/config.yml`
+  replaces the **entire shared issue chooser**. Check all forms and labels together.
+- **Discussions** — Enable Discussions in the project. Match the filenames
+  in `.github/DISCUSSION_TEMPLATE/` to its category slugs.
+- **Funding** — Use `.github/FUNDING.yml`.
+- **Security** — Each project controls private reporting. We use GitHub's
+  built-in form. A [custom reporting form](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository)
   can change which fields API callers must supply.
 
-GitHub displays inherited files without adding them to the project's history,
-clones, packages or downloads. Keep the project's licence, [agent instructions](AGENTS.md),
+Inherited files appear on GitHub but stay out of the project's history,
+clones, packages and downloads. Keep the licence, [agent instructions](AGENTS.md),
 setup commands and review requirements local. Adopt [Governance](GOVERNANCE.md)
 explicitly if it applies.
 
 ## Before removing a duplicate
 
 **Codestyle still requires local copies** of `CODE_OF_CONDUCT.md`,
-`CONTRIBUTING.md` and `SECURITY.md`. Accepting verified GitHub defaults for
-these checks is proposed work. Keep the files while those checks apply.
+`CONTRIBUTING.md` and `SECURITY.md`. Accepting verified defaults is still a
+proposal. Keep those files while the checks apply.
 
-1. Inspect the project's default branch for overrides. Compare reporting contacts,
-   conduct enforcement, supported versions and contribution steps. Keep any
-   project-specific commitments and stricter automation.
-2. Check links, build scripts, offline documentation and distribution requirements.
-   Keep a local file where a tool or reader needs it. Otherwise use the shared
-   URL and record the reviewed revision and previous local path in the PR.
-3. Propose the removal in the owning project. Run its checks and preview the
-   affected GitHub forms without submitting. A local override on the default
-   branch can hide the shared version until the change merges.
-4. Verify the live policy links, issue chooser or new PR description after merge.
-   If the expected content is missing, revert the removal and check again.
+1. Compare the default branch's contacts, conduct enforcement, supported
+   versions and contribution steps with these defaults. Preserve local
+   commitments and stricter automation.
+2. Check links, builds, offline docs and distribution needs. Keep files readers
+   or tools depend on. Otherwise use the shared URL and record the reviewed
+   revision and old path in the PR.
+3. Propose removal in the owning project. Run its checks and preview the
+   forms without submitting. Local overrides can hide defaults until merge.
+4. After merge, check live policy links, the issue chooser or a new PR
+   description. If anything's missing, revert the removal and check again.
 
 ## Pull request evidence
 
-The template follows the Skills SDK layout. [PR Shepherd](PR-SHEPHERD.md)
-explains how to complete it. Keep the five sections and seven checklist items
-in order. Under **Evidence**, give the full base, head and tested commit IDs,
-environment, exact commands, outcomes and limitations. Explain any revision gap.
-Name the AI tool, its contribution and the human review still needed, or state
-that no AI was used. Keep chat IDs, transcripts and private receipts out of the PR.
+Follow [PR Shepherd](PR-SHEPHERD.md). Keep the five sections and seven checklist
+items in order. Under **Evidence**, give full base, head and tested commit IDs,
+environment, exact commands, results and limits. Explain any revision gap.
+Name the AI tool, its contribution and outstanding human review, or say no AI
+was used. Omit chat IDs, transcripts and private receipts.
 
-The [checklist workflow](.github/workflows/require-checklist.yml) has two jobs.
+The [checklist workflow](.github/workflows/require-checklist.yml) runs two jobs.
 
-- **Evidence** runs the checker and template from the PR's base commit. It checks
-  the description, revision references, command outcomes and completed checklist.
-  Refresh the evidence after each push. Reviewers still need to verify the claims.
-- **Checklist** also checks tasks in comments. Optional tasks and recognised
-  CodeRabbit controls are excluded. Complete the work before ticking each box.
+- **Evidence** uses the base commit's checker and template to check the
+  description, revisions, command results and completed checklist. Refresh
+  evidence after each push. Reviewers still need to verify the claims.
+- **Checklist** also reads comments. It excludes optional tasks and recognised
+  CodeRabbit controls. Finish each task before ticking it.
 
-A draft can fail while evidence is incomplete. Passing both jobs does not grant
-merge approval.
+Drafts can fail while evidence is incomplete. Passing both jobs doesn't
+authorise a merge.
 
 ## Automation requires separate adoption
 
-GitHub does not install these workflows or labels in other repositories.
-Configure [PR titles](.github/workflows/pr-title.yml), checklist enforcement and
-[PR labelling](.github/workflows/pr-labeler.yml) with the project's own
+Configure workflows and labels in each project. GitHub doesn't install them
+automatically. Set up [PR titles](.github/workflows/pr-title.yml), checklist
+enforcement and [PR labelling](.github/workflows/pr-labeler.yml) with local
 [path rules](.github/labeler.yml). Verify a real run before requiring a check.
 GitHub also supports [organisation workflow templates](https://docs.github.com/en/actions/how-tos/reuse-automations/create-workflow-templates).
 
 [Label sync](.github/workflows/label-sync.yml) targets named repositories.
-Review the targets, including renamed or archived projects, and the permissions
-of `LABEL_SYNC_TOKEN` before extending sync. Changes to the workflow or
-[label manifest](.github/labels.yml) on `main` trigger sync with pruning disabled.
-Verify the labels in each destination before relying on them in issue forms.
+Before extending it, check for renamed or archived targets and review
+`LABEL_SYNC_TOKEN` permissions. Changes to the workflow or [label manifest](.github/labels.yml)
+on `main` trigger sync with pruning disabled. Verify destination labels
+before using them in forms.
 
 <!-- AGENT-FIRST-WORKFLOW:START -->
 ## Portable validation

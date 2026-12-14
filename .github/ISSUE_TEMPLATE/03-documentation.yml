@@ -1,5 +1,5 @@
 name: "Documentation"
-description: "Report missing/incorrect docs or propose improvements"
+description: "Help improve the docs"
 title: "[Docs]: "
 labels: ["type: docs", "status: needs-triage"]
 
@@ -7,32 +7,31 @@ body:
   - type: textarea
     id: what
     attributes:
-      label: What's wrong or missing?
-      description: "Be specific: page/section, what you expected, what you found."
+      label: "What's wrong or missing?"
+      description: "What did you expect to find?"
     validations:
       required: true
 
   - type: input
     id: link
     attributes:
-      label: Link / location
-      description: "URL, file path, or section name."
-      placeholder: "e.g., https://... or docs/usage.md#section"
+      label: "Which page or section?"
+      description: "Share a link or file path if you can."
     validations:
       required: false
 
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed change
-      description: "Suggest the corrected text and a way to verify it against the current version."
+      label: "What should it say?"
+      description: "How can we check this against the current version?"
     validations:
       required: false
 
   - type: checkboxes
     id: preflight
     attributes:
-      label: Pre-flight checklist
+      label: Before you submit
       options:
-        - label: "I searched existing issues/discussions and did not find a duplicate."
+        - label: "I searched issues and discussions and found no duplicate."
           required: true

@@ -1,75 +1,63 @@
 # Governance
 
-This document describes how the project is run, how decisions are made, and the roles people can hold.
+Anyone can propose a change. Maintainers decide when there's enough agreement
+to proceed.
 
 ## Values
 
-- Transparent decision-making
-- Respectful collaboration (see Code of Conduct)
-- Pragmatic engineering: correctness, security, maintainability
+Make decisions openly, treat people with respect and keep the project correct,
+secure and maintainable.
 
 ## Roles
 
 ### Users
 
-People who use the project and provide feedback.
+Use the project and share feedback.
 
 ### Contributors
 
-People who contribute via issues, discussions, documentation, code, or reviews.
+Help through issues, discussions, documentation, code or reviews.
 
 ### Maintainers
 
-People with write access who:
-
-- Review and merge PRs
-- Triage issues
-- Manage releases and roadmap
-- Enforce project standards (including Code of Conduct, with care)
+Maintainers have write access. They triage issues, review and merge pull
+requests, manage releases and the roadmap, and enforce project standards,
+including the code of conduct.
 
 ### Security contacts
 
-People responsible for coordinating vulnerability reports and advisories.
+Coordinate vulnerability reports and advisories.
 
 ## Decision-making model
 
-We use a **consensus-seeking** process:
+1. Propose a change in an issue, discussion or pull request.
+2. Ask for feedback and revise the proposal.
+3. Maintainers decide whether there's rough consensus and the change is ready.
 
-1. Propose a change via issue/discussion/PR.
-2. Seek feedback and iterate.
-3. Maintainers decide when there is rough consensus and the change is ready.
-
-For major decisions (examples):
-
-- Breaking API changes
-- Deprecation/removal of core features
-- Governance changes
-
-Maintainers should document the decision and rationale in an issue/discussion and may require explicit approval from multiple maintainers.
+For major decisions, maintainers should record the decision and reasons in an
+issue or discussion. They may require explicit approval from several maintainers.
+Examples include breaking API changes, deprecating or removing core features
+and changing governance.
 
 ## Becoming a maintainer
 
-Typical criteria:
+Maintainers typically look for sustained, high-quality contributions, helpful
+reviews and triage, respect for project values and time to maintain the project.
 
-- Sustained high-quality contributions over time
-- Helpful reviews and issue triage
-- Demonstrated alignment with project values
-- Availability to participate in maintenance
-
-Process:
-
-1. Nomination by an existing maintainer (or self-nomination).
-2. Discussion among maintainers (documented).
-3. Approval by consensus or majority vote of active maintainers.
+1. You or an existing maintainer can nominate you.
+2. Maintainers discuss the nomination and document the discussion.
+3. Active maintainers approve by consensus or majority vote.
 
 ## Stepping down / inactivity
 
-Maintainers may step down at any time. If a maintainer is inactive for an extended period, maintainers may move them to an emeritus status (no expectations, retains credit).
+Maintainers can step down at any time. After extended inactivity, other
+maintainers may grant emeritus status. You keep credit without ongoing duties.
 
 ## Code of Conduct enforcement
 
-The project follows `CODE_OF_CONDUCT.md`. Reports are handled via the channels described there.
+Follow the reporting routes in [the code of conduct](CODE_OF_CONDUCT.md).
 
 ## Changes to this document
 
-Governance changes require an explicit maintainer decision and should be recorded in the PR that updates this file.
+Governance changes require an explicit maintainer decision. Maintainers should
+record it in the pull request that updates this file.

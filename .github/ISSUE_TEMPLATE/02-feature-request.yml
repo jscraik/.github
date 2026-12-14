@@ -1,5 +1,5 @@
 name: "Feature request"
-description: "Suggest an idea / improvement"
+description: "Suggest a change"
 title: "[Feature]: "
 labels: ["type: feature", "status: needs-triage"]
 
@@ -7,62 +7,54 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for proposing an improvement.
-
-        For usage questions or support, use the [shared Support guide](https://github.com/jscraik/.github/blob/main/SUPPORT.md).
+        Need help using the project? See [Support](https://github.com/jscraik/.github/blob/main/SUPPORT.md).
 
   - type: textarea
     id: problem
     attributes:
-      label: Problem statement
-      description: "What problem are you solving? Who is impacted?"
-      placeholder: "As a <user>, I want <capability>, so that <outcome>."
+      label: "What's getting in the way, and for whom?"
     validations:
       required: true
 
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed solution
-      description: "Describe desired behavior, API/UX, and constraints."
+      label: "What would you change?"
+      description: "Describe how it should work and any constraints."
     validations:
       required: true
 
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives considered
-      description: "What else did you try/consider?"
+      label: "What else have you tried or considered?"
     validations:
       required: false
 
   - type: textarea
     id: acceptance
     attributes:
-      label: Acceptance criteria
-      description: "Describe one observable success and one case that should stay unchanged."
-      placeholder: |
-        - [ ] ...
-        - [ ] ...
+      label: "How could we check it works?"
+      description: "Give one example and one thing that should stay the same."
     validations:
       required: false
 
   - type: textarea
     id: risks
     attributes:
-      label: Risks / Compatibility / Security
-      description: "Breaking changes, migration, privacy/security concerns."
+      label: "What could break?"
+      description: "Consider upgrades, privacy and security."
     validations:
       required: false
 
   - type: checkboxes
     id: preflight
     attributes:
-      label: Pre-flight checklist
+      label: Before you submit
       options:
-        - label: "I searched existing issues/discussions and did not find a duplicate."
+        - label: "I searched issues and discussions and found no duplicate."
           required: true
         - label: "This is not a security vulnerability disclosure."
           required: true
-        - label: "I'm willing to help implement this (code/docs/testing)."
+        - label: "I can help with code, docs or testing."
           required: false

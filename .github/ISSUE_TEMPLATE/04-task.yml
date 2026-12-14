@@ -1,5 +1,5 @@
 name: "Task"
-description: "Internal work item / maintenance task"
+description: "Plan maintenance work"
 title: "[Task]: "
 labels: ["type: chore", "status: needs-triage"]
 
@@ -7,25 +7,21 @@ body:
   - type: textarea
     id: description
     attributes:
-      label: Task description
-      description: "What needs to be done and why?"
+      label: "What needs doing and why?"
     validations:
       required: true
 
   - type: textarea
     id: definition
     attributes:
-      label: Definition of done
-      description: "State the expected result, how to verify it and anything outside scope."
-      placeholder: |
-        - [ ] ...
-        - [ ] ...
+      label: "How will we know it's done?"
+      description: "Give the expected result and how to check it."
     validations:
       required: false
 
   - type: textarea
     id: notes
     attributes:
-      label: Notes / context
+      label: "What's outside scope or worth knowing?"
     validations:
       required: false

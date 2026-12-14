@@ -3,49 +3,42 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use this category for questions and help requests.
-        For security vulnerabilities, do **not** post here—see SECURITY.md.
+        For security issues, follow SECURITY.md and keep details private.
 
   - type: textarea
     id: question
     attributes:
-      label: Question
-      description: What are you trying to do, and what's happening?
-      placeholder: Clear question + expected outcome.
+      label: "What are you trying to do, and what's happening?"
     validations:
       required: true
 
   - type: textarea
     id: tried
     attributes:
-      label: What you've tried
-      description: Include the command, expected result and actual outcome. Remove credentials and private paths.
+      label: "What have you tried?"
+      description: "Include any command and the result you expected."
     validations:
       required: false
 
   - type: input
     id: version
     attributes:
-      label: Version / Commit SHA
-      placeholder: "e.g., v1.2.3 or 1a2b3c4"
+      label: "Version or commit"
     validations:
       required: false
 
   - type: textarea
     id: environment
     attributes:
-      label: Environment
-      placeholder: |
-        - OS:
-        - Runtime (node/go/python/etc):
-        - Install method:
+      label: "Operating system, runtime and install method"
     validations:
       required: false
 
   - type: textarea
     id: logs
     attributes:
-      label: Logs / output (redact secrets)
+      label: "Relevant output"
+      description: "Remove secrets and private paths."
       render: shell
     validations:
       required: false
@@ -53,7 +46,7 @@ body:
   - type: checkboxes
     id: checks
     attributes:
-      label: Checklist
+      label: Before you post
       options:
         - label: I searched existing discussions/issues for duplicates.
           required: true
