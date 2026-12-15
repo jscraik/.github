@@ -105,7 +105,7 @@ repositories. Investigate access if fewer than 23 active or 9 private are visibl
 These minimums cannot detect every change in token scope.
 
 Without a publisher ID, the report covers branch controls and exits 2.
-Use `--app-id ID` for the reviewed GitHub App that publishes both required
+Use `--app-id ID` for the reviewed GitHub App that publishes all three required
 checks. Add `--plan` to preview the proposed ruleset offline. No settings change.
 Exit 0 means the requested configuration was observed or the plan rendered.
 Exit 1 means drift. Exit 2 means incomplete evidence or invalid input.
@@ -128,7 +128,7 @@ profile. Unmapped projects need a profile before enforcement.
 1. Run **Shared branch governance** in `publish` mode. Check a non-draft
    same-repository PR. Require successful CI and clean Codex and CodeRabbit
    summaries for its head. Push again and verify the old evidence cannot pass.
-2. Once both checks pass again, run `apply`, then `verify`. Apply creates
+2. Once CI, review and labels pass again, run `apply`, then `verify`. Apply creates
    missing rules only with fresh PR proof. Verify reads saved and effective
    rules. Existing protections stay in place. Close the test PR without merging.
 3. After pilot verification, extend admin access and set `GOVERNANCE_ROLLOUT`
@@ -139,6 +139,23 @@ profile. Unmapped projects need a profile before enforcement.
 Keep publishing while rolling back. Disable rollout first, then remove only
 the verified shared ruleset where necessary. Stop publishing only once no
 branch depends on the checks.
+
+### PR classification
+
+For a non-draft PR from a unique branch head in the same repository targeting
+the default branch, use a title such as `fix(parser): handle empty input`.
+The publisher maps `fix` to `type: bug`, `feat` to `type: feature` and `revert`
+to `type: chore`. Other supported prefixes are `docs`, `chore`, `refactor`,
+`perf`, `test`, `build`, `ci`, `security` and `enhancement`. Scope and a
+breaking-change marker are optional.
+
+The shared publisher uses `LABEL_SYNC_TOKEN` for PR label writes. It replaces
+only obsolete shared types, adds [matching areas](.github/labeler.yml) and
+leaves project labels, status, priority and existing areas alone. No area
+match is required. The App reads the PR back before passing `governance/labels`.
+The shared ruleset requires that check from the configured App. A changed
+title or removed label on the same commit can leave an old result until
+the next scheduled run. Run `publish` to refresh immediately.
 
 <!-- AGENT-FIRST-WORKFLOW:START -->
 ## Portable validation

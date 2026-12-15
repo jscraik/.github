@@ -37,16 +37,16 @@ class GovernanceTests(unittest.TestCase):
         self.assertEqual(proposal["conditions"]["ref_name"]["include"], ["~DEFAULT_BRANCH"])
         params = proposal["rules"][-1]["parameters"]
         self.assertTrue(params["strict_required_status_checks_policy"])
-        self.assertEqual([x["integration_id"] for x in params["required_status_checks"]], [44, 44])
+        self.assertEqual([x["integration_id"] for x in params["required_status_checks"]], [44, 44, 44])
         self.assertEqual(proposal["rules"][-2]["parameters"]["required_approving_review_count"], 0)
 
     def test_publisher(self):
         repo = dict(project(1), defaultBranchRef=protected())
         self.assertEqual(g.observation(repo, 44)["missing"], [])
-        self.assertEqual(g.observation(repo, 45)["missing"], list(g.CHECKS))
+        self.assertEqual(g.observation(repo, 45)["missing"], sorted(g.CHECKS))
         self.assertEqual(g.audit([page()], None, False)["status"], "unknown")
         repo["defaultBranchRef"]["rules"]["nodes"][-1]["parameters"]["strictRequiredStatusChecksPolicy"] = False
-        self.assertEqual(g.observation(repo, 44)["missing"], list(g.CHECKS))
+        self.assertEqual(g.observation(repo, 44)["missing"], sorted(g.CHECKS))
 
     def test_check_names_cannot_supply_controls(self):
         branch = protected()

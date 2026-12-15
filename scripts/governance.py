@@ -8,7 +8,7 @@ import sys
 
 from sync_labels import OWNER, eligible, github
 
-CHECKS = ("governance/ci", "governance/review")
+CHECKS = ("governance/ci", "governance/review", "governance/labels")
 FLAGS = ("deletion", "non_fast_forward", "required_signatures", "required_linear_history")
 QUERY = """
 query($endCursor:String){
