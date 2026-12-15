@@ -1,7 +1,10 @@
 """Exercise PR label reconciliation without GitHub credentials."""
 
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
+
+import yaml
 
 import classify_pr as labels
 import publish_governance as publisher
@@ -10,6 +13,16 @@ from test_governance_rollout import APP, CHECKS, PR
 
 def pull(*names):
     return dict(PR, labels=[{"name": name} for name in names])
+
+
+class GovernanceWorkflow(unittest.TestCase):
+    def test_publisher_dependency_step(self):
+        path = Path(__file__).resolve().parents[1] / ".github/workflows/governance.yml"
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        steps = workflow["jobs"]["publish"]["steps"]
+        installs = [step["run"] for step in steps if "pip install" in step.get("run", "")]
+        self.assertEqual(len(installs), 1)
+        self.assertIn("--only-binary=:all:", installs[0].split())
 
 
 class Classification(unittest.TestCase):
