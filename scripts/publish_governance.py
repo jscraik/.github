@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import datetime, timedelta
 
 from governance import CHECKS
 from sync_labels import OWNER, eligible
@@ -91,17 +92,22 @@ def rabbit_clean(text, head):
             and "review in progress by coderabbit.ai" not in text)
 
 
-def clean_comments(comments, head):
-    summaries = {}
-    for row in comments:
-        user, text = row["user"], row["body"]
-        if user["type"] != "Bot":
-            continue
-        if user["login"] == CODEX and text.startswith("<!-- codex-pull-request-review-summary -->"):
-            summaries.setdefault(CODEX, []).append(codex_clean(text, head))
-        if user["login"] == RABBIT and "<!-- final_review_risk_coverage:" in text:
-            summaries.setdefault(RABBIT, []).append(rabbit_clean(text, head))
-    return summaries == {CODEX: [True], RABBIT: [True]}
+def summary_failure(comments, head):
+    for login, name, prefix, validate in (
+        (CODEX, "Codex", "<!-- codex-pull-request-review-summary -->", codex_clean),
+        (RABBIT, "CodeRabbit", "<!-- final_review_risk_coverage:", rabbit_clean),
+    ):
+        texts = [row["body"] for row in comments
+                 if row["user"]["type"] == "Bot" and row["user"]["login"] == login
+                 and (row["body"].startswith(prefix) if login == CODEX else prefix in row["body"])]
+        if len(texts) != 1:
+            return f"{name} review summary is missing or ambiguous."
+        try:
+            if not validate(texts[0], head):
+                return f"{name} has no completed, clean review for this commit."
+        except ERRORS:
+            return f"{name} review summary could not be parsed."
+    return None
 
 
 def successful(runs, name, app, head):
@@ -110,26 +116,67 @@ def successful(runs, name, app, head):
             and matches[0]["status"] == "completed" and matches[0]["conclusion"] == "success")
 
 
-def reviewed(repo, number, head, runs):
-    rabbit = [r for r in runs if r["name"] == "CodeRabbit" and r["app"]["slug"] == "coderabbitai"
-              and r["app"]["id"] == 347564]
-    if len(rabbit) != 1 or not successful(rabbit, "CodeRabbit", rabbit[0]["app"]["id"], head):
+def rabbit_failure(runs, comments, head):
+    matches = [r for r in runs if r["name"] == "CodeRabbit" and r["app"]["slug"] == "coderabbitai"
+               and r["app"]["id"] == 347564]
+    if len(matches) != 1 or matches[0]["head_sha"] != head:
+        return "CodeRabbit has no unique trusted check for this commit."
+    check = matches[0]
+    if check["status"] != "completed":
+        return "CodeRabbit review is still pending."
+    if check["conclusion"] == "neutral":
+        summary = (check.get("output") or {}).get("summary") or ""
+        if summary.startswith("Result: Rate limited - Review rate limited"):
+            if any(quota_notice(row, check) for row in comments):
+                return "CodeRabbit review unavailable — included allowance exhausted."
+            return "CodeRabbit review unavailable — rate limited."
+        return "CodeRabbit returned a neutral check without a successful review."
+    if check["conclusion"] != "success":
+        return "CodeRabbit did not complete successfully."
+    return None
+
+
+def quota_notice(row, check):
+    user, text = row["user"], row["body"]
+    if user["type"] != "Bot" or user["login"] != RABBIT:
         return False
+    try:
+        start = datetime.fromisoformat(check["started_at"])
+        end = datetime.fromisoformat(check["completed_at"])
+        updated = datetime.fromisoformat(row["updated_at"])
+        # The bot can edit its notice just before creating an instantaneous check.
+        return (start - timedelta(seconds=5) <= updated <= end
+                and text.startswith("<!-- coderabbit-ai-generated:v1 -->")
+                and "<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->" in text.splitlines()
+                and "> The included review limit has been reached" in text)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def review_failure(repo, number, head, runs):
     comments = pages(f"{repo}/issues/{number}/comments")
+    reason = rabbit_failure(runs, comments, head)
+    if reason:
+        return reason
+    reason = summary_failure(comments, head)
+    if reason:
+        return reason
     reviews = pages(f"{repo}/pulls/{number}/reviews")
-    return clean_comments(comments, head) and not any(
-        r["state"] == "CHANGES_REQUESTED" for r in reviews if r["commit_id"] == head)
+    if any(r["state"] == "CHANGES_REQUESTED" for r in reviews if r["commit_id"] == head):
+        return "A reviewer requested changes on this commit."
+    return None
 
 
-def publish(repo, head, name, ok, app, runs, identity):
+def publish(repo, head, name, ok, app, runs, identity, summary):
     own = [r for r in runs if r["name"] == name and r["app"]["id"] == app]
     if len(own) > 1 or (own and own[0]["head_sha"] != head):
         raise ValueError("Ambiguous check")
     conclusion = "success" if ok else "failure"
-    if own and own[0].get("external_id") == identity and own[0]["status"] == "completed" and own[0]["conclusion"] == conclusion:
+    if (own and own[0].get("external_id") == identity and own[0]["status"] == "completed"
+            and own[0]["conclusion"] == conclusion and (own[0].get("output") or {}).get("summary") == summary):
         return
     payload = {"external_id": identity, "name": name, "status": "completed", "conclusion": conclusion,
-               "output": {"title": name, "summary": "Verified" if ok else "Missing or failed evidence"}}
+               "output": {"title": name, "summary": summary}}
     path = f"{repo}/check-runs"
     result = (api(f"{path}/{own[0]['id']}", payload, "PATCH") if own
               else api(path, dict(payload, head_sha=head)))
@@ -137,6 +184,8 @@ def publish(repo, head, name, ok, app, runs, identity):
         raise ValueError("Unexpected check publisher")
     if result["external_id"] != identity or result["status"] != "completed" or result["conclusion"] != conclusion:
         raise ValueError("Unexpected check result")
+    if result["output"]["summary"] != summary:
+        raise ValueError("Unexpected check summary")
 
 
 def identity_for(project, pull, app, bindings):
@@ -148,18 +197,22 @@ def identity_for(project, pull, app, bindings):
 def evaluate(repo, pull, bindings, app, identity, trusted):
     head, number = pull["head"]["sha"], pull["number"]
     runs = pages(f"{repo}/commits/{head}/check-runs?filter=latest", "check_runs")
+    reason = "The PR head is external or shared by multiple pull requests."
     ci = trusted and all(successful(runs, key, source, head) for key, source in bindings.items())
+    ci_reason = "One or more required CI checks lack a trusted success on this commit." if trusted else reason
     try:
-        review = trusted and reviewed(repo, number, head, runs)
+        if trusted:
+            reason = review_failure(repo, number, head, runs)
     except ERRORS:
-        review = False
+        reason = "GitHub review evidence could not be retrieved or validated."
+    review = reason is None
     live = api(f"{repo}/pulls/{number}")
     if live["draft"] or live["base"]["ref"] != pull["base"]["ref"]:
         raise ValueError("PR retargeted")
     if live["state"] != "open" or live["head"]["sha"] != head or live["base"]["sha"] != pull["base"]["sha"]:
         raise ValueError("PR changed")
-    publish(repo, head, CHECKS[0], ci, app, runs, identity)
-    publish(repo, head, CHECKS[1], review, app, runs, identity)
+    publish(repo, head, CHECKS[0], ci, app, runs, identity, "Verified" if ci else ci_reason)
+    publish(repo, head, CHECKS[1], review, app, runs, identity, reason or "Verified")
     return ci and review
 
 

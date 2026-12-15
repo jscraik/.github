@@ -34,10 +34,53 @@ def evidence(head):
 
 
 class Publisher(unittest.TestCase):
+    def test_quota_requires_trusted_notice_and_neutral_current_check(self):
+        check = dict(run("CodeRabbit", 347564), conclusion="neutral",
+                     output={"summary": "Result: Rate limited - Review rate limited\nRun ID: private"},
+                     started_at="2026-01-01T12:00:03Z", completed_at="2026-01-01T12:00:03Z")
+        check["app"]["slug"] = "coderabbitai"
+        notice = {"user": {"login": pub.RABBIT, "type": "Bot"}, "body": (
+            "<!-- coderabbit-ai-generated:v1 -->\n"
+            "<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->\n"
+            "> The included review limit has been reached and private details follow.")}
+        notice["updated_at"] = "2026-01-01T12:00:02Z"
+        message = pub.rabbit_failure([check], [notice], HEAD)
+        self.assertEqual(message, "CodeRabbit review unavailable — included allowance exhausted.")
+        self.assertNotIn("allowance", pub.rabbit_failure([check], [notice], "new"))
+        self.assertIn("neutral", pub.rabbit_failure([dict(check, output={})], [notice], HEAD))
+        for when in ("2026-01-01T11:59:57Z", "2026-01-01T12:00:04Z", None, "invalid"):
+            self.assertIn("rate limited", pub.rabbit_failure([check], [dict(notice, updated_at=when)], HEAD))
+        for user in ({"type": "User", "login": pub.RABBIT}, {"type": "Bot", "login": "other"}):
+            self.assertIn("rate limited", pub.rabbit_failure([check], [dict(notice, user=user)], HEAD))
+        self.assertIsNone(pub.rabbit_failure([dict(check, conclusion="success")], [notice], HEAD))
+
+    @patch("publish_governance.pages")
+    def test_current_head_still_requires_both_providers(self, pages):
+        check = run("CodeRabbit", 347564)
+        check["app"]["slug"] = "coderabbitai"
+        pages.side_effect = [evidence(HEAD), [], evidence(HEAD), [{"state": "CHANGES_REQUESTED", "commit_id": HEAD}]]
+        self.assertIsNone(pub.review_failure("repo", 1, HEAD, [check]))
+        self.assertIn("requested changes", pub.review_failure("repo", 1, HEAD, [check]))
+
+    @patch("publish_governance.api")
+    def test_refresh_failed_summary_once(self, api):
+        old = dict(run("test"), external_id="proof", conclusion="failure",
+                   output={"summary": "Missing or failed evidence"})
+        reason = "CodeRabbit review unavailable — included allowance exhausted."
+        updated = dict(old, output={"summary": reason})
+        api.return_value = updated
+        for current in (old, updated):
+            pub.publish("repo", HEAD, "test", False, APP, [current], "proof", reason)
+        api.assert_called_once()
+        path, payload, method = api.call_args.args
+        self.assertEqual((path, method), ("repo/check-runs/99", "PATCH"))
+        self.assertEqual(payload["output"]["summary"], reason)
+        self.assertEqual(payload["conclusion"], "failure")
+
     @patch.dict("os.environ", {"GITHUB_OUTPUT": "", "ROLLOUT": ""})
     @patch("publish_governance.contract", return_value=("7", APP, {"7": {"test": 1}}))
     @patch("publish_governance.inventory", return_value={"7": dict(PROJECT, private=True)})
-    @patch("publish_governance.pages", side_effect=[[PR], [run(CHECKS[0])]])
+    @patch("publish_governance.pages", side_effect=[[PR], [run(CHECKS[0])], []])
     @patch("publish_governance.api", side_effect=[PR, OSError("PATCH rejected")])
     def test_failed_revocation_fails_job(self, api, pages, inventory, contract):
         self.assertEqual(pub.main(), 1)
@@ -54,6 +97,7 @@ class Publisher(unittest.TestCase):
         pages.side_effect = [[rabbit, run("test", 1), run(CHECKS[1])], rows, []]
         self.assertFalse(pub.evaluate("repo", PR, {"test": 1}, APP, "proof", True))
         self.assertEqual(publish.call_args.args[2:4], (CHECKS[1], False))
+        self.assertEqual(publish.call_args.args[-1], "Codex review summary could not be parsed.")
 
     def test_no_cross_pr_replay(self):
         proof = pub.identity_for(PROJECT, PR, APP, {"test": 1})
@@ -72,17 +116,17 @@ class Publisher(unittest.TestCase):
 
     def test_reviews_reset(self):
         rows = evidence(HEAD)
-        self.assertTrue(pub.clean_comments(rows, HEAD))
+        self.assertIsNone(pub.summary_failure(rows, HEAD))
         for invalid in (rows[:1], rows[1:], rows + rows, evidence("old")):
-            self.assertFalse(pub.clean_comments(invalid, HEAD))
+            self.assertIsNotNone(pub.summary_failure(invalid, HEAD))
         rows[0]["user"]["type"] = "User"
-        self.assertFalse(pub.clean_comments(rows, HEAD))
+        self.assertIn("Codex", pub.summary_failure(rows, HEAD))
 
     def test_findings_and_partial_coverage(self):
         for index, old, new in [(0, "false", "true"), (1, HEAD, "other"), (1, "reviewed", "skipped")]:
             rows = evidence(HEAD)
             rows[index]["body"] = rows[index]["body"].replace(old, new, 1)
-            self.assertFalse(pub.clean_comments(rows, HEAD))
+            self.assertIsNotNone(pub.summary_failure(rows, HEAD))
 
     def test_check_sources(self):
         good = run("test")
@@ -94,12 +138,12 @@ class Publisher(unittest.TestCase):
 
     @patch("publish_governance.api")
     def test_reuse_and_revoke(self, api):
-        prior = dict(run("test"), external_id="proof")
-        failed = dict(prior, conclusion="failure")
-        pub.publish("repo", HEAD, "test", False, APP, [failed], "proof")
+        prior = dict(run("test"), external_id="proof", output={"summary": "Verified"})
+        failed = dict(prior, conclusion="failure", output={"summary": "Failed"})
+        pub.publish("repo", HEAD, "test", False, APP, [failed], "proof", "Failed")
         api.assert_not_called()
         api.return_value = failed
-        pub.publish("repo", HEAD, "test", False, APP, [prior], "proof")
+        pub.publish("repo", HEAD, "test", False, APP, [prior], "proof", "Failed")
         path, body, method = api.call_args.args
         self.assertEqual((path, method), ("repo/check-runs/99", "PATCH"))
         self.assertNotIn("head_sha", body)
