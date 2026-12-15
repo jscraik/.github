@@ -1,0 +1,73 @@
+name: Shared branch governance
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [publish, verify, apply]
+        default: publish
+        required: true
+        description: Publish checks, verify rules or create missing rules after proof
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shared-branch-governance
+  cancel-in-progress: false
+
+env:
+  APP_ID: ${{ vars.GOVERNANCE_APP_ID }}
+  PILOT_ID: ${{ vars.GOVERNANCE_PILOT_ID }}
+  CI_PROFILES: ${{ vars.GOVERNANCE_CI_PROFILES }}
+  ROLLOUT: ${{ vars.GOVERNANCE_ROLLOUT }}
+
+jobs:
+  publish:
+    if: github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' && inputs.mode != 'verify' && vars.GOVERNANCE_APP_ID != ''
+    outputs:
+      proofs: ${{ steps.audit.outputs.proofs }}
+    environment: governance-publisher
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s scripts -p 'test_governance*.py'
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        id: publisher
+        with:
+          client-id: ${{ vars.GOVERNANCE_CLIENT_ID }}
+          private-key: ${{ secrets.GOVERNANCE_PRIVATE_KEY }}
+          owner: jscraik
+          permission-checks: write
+          permission-pull-requests: read
+          permission-contents: read
+      - id: audit
+        run: python3 -B scripts/publish_governance.py
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+
+  rules:
+    needs: publish
+    if: >-
+      !cancelled() && (inputs.mode == 'verify' || needs.publish.result == 'success') &&
+      github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' &&
+      (inputs.mode == 'verify' || inputs.mode == 'apply' ||
+      (github.event_name == 'schedule' && vars.GOVERNANCE_ROLLOUT == 'enabled' && github.event.schedule == '7,22,37,52 * * * *'))
+    environment: governance-admin
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s scripts -p 'test_governance*.py'
+      - run: python3 -B scripts/reconcile_governance.py
+        env:
+          PROOFS: ${{ needs.publish.outputs.proofs }}
+          MODE: ${{ inputs.mode || 'apply' }}
+          GH_TOKEN: ${{ secrets.GOVERNANCE_ADMIN_TOKEN }}
