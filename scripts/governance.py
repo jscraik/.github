@@ -1,0 +1,165 @@
+"""Read effective default-branch controls and render the shared ruleset for review."""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+from sync_labels import OWNER, eligible, github
+
+CHECKS = ("governance/ci", "governance/review")
+FLAGS = ("deletion", "non_fast_forward", "required_signatures", "required_linear_history")
+QUERY = """
+query($endCursor:String){
+ viewer{login}
+ user(login:"jscraik"){
+  repositories(first:30,after:$endCursor,ownerAffiliations:OWNER){
+   totalCount pageInfo{hasNextPage endCursor}
+   nodes{id name owner{login} isPrivate isFork isArchived isDisabled
+    defaultBranchRef{name target{oid}
+     branchProtectionRule{allowsForcePushes allowsDeletions requiresCommitSignatures
+      requiresLinearHistory requiresApprovingReviews requiresConversationResolution
+      requiresStatusChecks requiresStrictStatusChecks requiredStatusChecks{context app{databaseId}}}
+     rules(first:100){pageInfo{hasNextPage} nodes{type parameters{
+      ... on PullRequestParameters{requiredReviewThreadResolution}
+      ... on RequiredStatusChecksParameters{strictRequiredStatusChecksPolicy
+       requiredStatusChecks{context integrationId}}
+     }}}
+    }
+   }
+  }
+ }
+}
+"""
+
+
+def baseline(app):
+    if type(app) is not int or app <= 0:
+        raise ValueError("Missing publisher")
+    rules = [{"type": name} for name in FLAGS]
+    rules.append({"type": "pull_request", "parameters": {
+        "required_approving_review_count": 0, "required_review_thread_resolution": True,
+        "dismiss_stale_reviews_on_push": False, "require_code_owner_review": False,
+        "require_last_push_approval": False}})
+    rules.append({"type": "required_status_checks", "parameters": {
+        "strict_required_status_checks_policy": True,
+        "required_status_checks": [{"context": c, "integration_id": app} for c in CHECKS]}})
+    return {"name": "Shared default branch", "target": "branch", "enforcement": "active",
+            "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+            "bypass_actors": [], "rules": rules}
+
+
+def classic_controls(rule):
+    if not rule:
+        return set()
+    values = {
+        "deletion": rule["allowsDeletions"] is False,
+        "non_fast_forward": rule["allowsForcePushes"] is False,
+        "required_signatures": rule["requiresCommitSignatures"],
+        "required_linear_history": rule["requiresLinearHistory"],
+        "pull_request": rule["requiresApprovingReviews"],
+        "threads": rule["requiresConversationResolution"],
+    }
+    return {key for key, value in values.items() if value is True}
+
+
+def classic_checks(rule, app):
+    if not rule or not rule["requiresStatusChecks"] or not rule["requiresStrictStatusChecks"]:
+        return set()
+    return {c["context"] for c in rule["requiredStatusChecks"]
+            if app and (c["app"] or {}).get("databaseId") == app}
+
+
+def controls(branch, app):
+    if branch["rules"]["pageInfo"]["hasNextPage"]:
+        raise ValueError("Incomplete rule inventory")
+    classic = branch["branchProtectionRule"]
+    found = classic_controls(classic) | (classic_checks(classic, app) & set(CHECKS))
+    for rule in branch["rules"]["nodes"]:
+        kind = rule["type"].lower()
+        found.add(kind)
+        params = rule["parameters"] or {}
+        if kind == "pull_request" and params["requiredReviewThreadResolution"]:
+            found.add("threads")
+        if kind == "required_status_checks" and params["strictRequiredStatusChecksPolicy"]:
+            found.update(c["context"] for c in params["requiredStatusChecks"]
+                         if c["context"] in CHECKS and app and c["integrationId"] == app)
+    return found
+
+
+def active(repo):
+    return eligible({"name": repo["name"], "owner": repo["owner"], "fork": repo["isFork"],
+                     "archived": repo["isArchived"], "disabled": repo["isDisabled"]})
+
+
+def inventory(pages):
+    repos = {}
+    count = pages[0]["data"]["user"]["repositories"]["totalCount"]
+    for page in pages:
+        data = page["data"]
+        connection = data["user"]["repositories"]
+        if page.get("errors") or data["viewer"]["login"] != OWNER or connection["totalCount"] != count:
+            raise ValueError("Invalid inventory")
+        for repo in connection["nodes"]:
+            if repo["id"] in repos or type(repo["isPrivate"]) is not bool:
+                raise ValueError("Invalid repository")
+            repos[repo["id"]] = repo
+    if len(repos) != count or connection["pageInfo"]["hasNextPage"]:
+        raise ValueError("Incomplete inventory")
+    return [r for r in repos.values() if active(r)]
+
+
+def observation(repo, app):
+    branch = repo["defaultBranchRef"]
+    result = {"repository": repo["name"], "private": repo["isPrivate"]}
+    if not branch:
+        return dict(result, missing=["default_branch"])
+    wanted = {*FLAGS, "pull_request", "threads"}
+    if app:
+        wanted.update(CHECKS)
+    missing = wanted - controls(branch, app)
+    return dict(result, branch=branch["name"], head=branch["target"]["oid"], missing=sorted(missing))
+
+
+def audit(pages, app, details):
+    active_repos = inventory(pages)
+    private = sum(r["isPrivate"] for r in active_repos)
+    if private < 9 or len(active_repos) < 23:
+        raise ValueError("Below inventory floor")
+    rows = [observation(r, app) for r in active_repos]
+    missing = sum(bool(r["missing"]) for r in rows)
+    report = {"schema": 1, "active": len(rows), "private": private, "drift": missing,
+              "status": "drift" if missing else "configured"}
+    if not app:
+        report.update(status="unknown", action="supply verified publisher App ID")
+    if details:
+        report["projects"] = rows
+    return report
+
+
+def execute(args):
+    if args.plan:
+        return baseline(args.app_id)
+    if args.app_id is not None and args.app_id <= 0:
+        raise ValueError("Invalid publisher")
+    raw = github("api", "graphql", "--paginate", "--slurp", "-f", "query=" + QUERY)
+    return audit(json.loads(raw), args.app_id, args.details and not os.getenv("GITHUB_ACTIONS"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--app-id", type=int, help="Trusted check publisher's GitHub App ID")
+    parser.add_argument("--plan", action="store_true", help="Print proposed ruleset without writing")
+    parser.add_argument("--details", action="store_true", help="Include private results locally")
+    try:
+        result = execute(parser.parse_args())
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, IndexError):
+        print(json.dumps({"schema": 1, "status": "unknown", "action": "check access and inventory"}))
+        return 2
+    print(json.dumps(result, sort_keys=True))
+    return 2 if result.get("status") == "unknown" else int(bool(result.get("drift")))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

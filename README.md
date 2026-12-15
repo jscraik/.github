@@ -96,6 +96,27 @@ count with Actions. The minimum guards against reduced visibility but cannot
 detect every hidden repository. Review it after archiving projects. Rerun after
 correcting access or drift. Successful changes persist across retries.
 
+## Check default branch controls
+
+Run `python3 -B scripts/governance.py` with the owner's authenticated GitHub CLI.
+Use `--details` only in a private terminal. GitHub Actions gets counts only.
+The checker reads active projects, including private projects and newly created
+repositories. Investigate access if fewer than 23 active or 9 private are visible.
+These minimums cannot detect every change in token scope.
+
+Without a publisher ID, the report covers branch controls and exits 2.
+Use `--app-id ID` for the reviewed GitHub App that publishes both required
+checks. Add `--plan` to preview the proposed ruleset offline. No settings change.
+Exit 0 means the requested configuration was observed or the plan rendered.
+Exit 1 means drift. Exit 2 means incomplete evidence or invalid input.
+
+Before enabling rules, verify that the app checks the current PR commit,
+reports `governance/ci` for the project's CI and `governance/review` for
+independent automated review. It must fail missing, skipped, stale or neutral
+evidence. Test a private project first. Preserve existing stricter rules,
+check bypass actors separately and roll back only the new ruleset if needed.
+Configuration alone cannot establish review quality or successful execution.
+
 <!-- AGENT-FIRST-WORKFLOW:START -->
 ## Portable validation
 
