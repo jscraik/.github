@@ -1,2 +1,4 @@
 # Keep legacy local prompts, caches and session logs out of commits.
 /ai/
+
+.DS_Store
