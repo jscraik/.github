@@ -15,6 +15,10 @@ OWNER = "jscraik"
 MANIFEST = Path(__file__).resolve().parents[1] / ".github/labels.yml"
 
 
+class InventoryError(ValueError):
+    """Safe to display in public logs. Never include repository or account names."""
+
+
 def label(row):
     if not isinstance(row, dict):
         raise ValueError("Expected a label object")
@@ -69,22 +73,27 @@ def changes(wanted, current):
 
 def eligible(repo):
     if repo["owner"]["login"].lower() != OWNER:
-        raise ValueError("Unexpected owner")
+        raise InventoryError("The inventory includes a repository with a different owner")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", repo["name"]) or repo["name"] in (".", ".."):
-        raise ValueError("Invalid repository name")
+        raise InventoryError("Invalid repository name in inventory")
     flags = [repo[key] for key in ("fork", "archived", "disabled")]
     if not all(isinstance(flag, bool) for flag in flags):
-        raise ValueError("Missing eligibility information")
+        raise InventoryError("Missing repository eligibility information")
     return not any(flags)
 
 
 def discover(minimum):
     if json.loads(github("api", "user"))["login"].lower() != OWNER:
-        raise ValueError("Expected the repository owner's account")
+        raise InventoryError("Token account does not match the expected owner")
     repos = rows("user/repos?affiliation=owner&per_page=100&sort=full_name")
-    targets = {r["id"]: f'{OWNER}/{r["name"]}' for r in repos if eligible(r)}
-    if len(targets) < max(1, minimum) or len(targets) != len(set(targets.values())):
-        raise ValueError("Check repository visibility and the active project count")
+    active = [r for r in repos if eligible(r)]
+    targets = {r["id"]: f'{OWNER}/{r["name"]}' for r in active}
+    private = sum(r["private"] for r in active)
+    print(f"Owner verified. Visible {len(repos)}, active {len(active)}, private active {private}", flush=True)
+    if len(targets) != len(active) or len(targets) != len(set(targets.values())):
+        raise InventoryError("Duplicate repository in paginated inventory")
+    if len(targets) < max(1, minimum):
+        raise InventoryError(f"Expected at least {max(1, minimum)} active projects. Check token visibility")
     return targets
 
 
@@ -127,7 +136,7 @@ def run(wanted, apply, minimum):
             reason = str(exc) if type(exc) is ValueError and not os.getenv("GITHUB_ACTIONS") else type(exc).__name__
             print(f"{display}: verification failed ({reason})", file=sys.stderr)
     if discover(minimum) != targets:
-        raise ValueError("Repository inventory changed during sync")
+        raise InventoryError("Repository inventory changed during sync")
     print(f"Verified {len(targets) - failed}/{len(targets)} active projects")
     return int(bool(failed))
 
@@ -139,6 +148,9 @@ def main():
     args = parser.parse_args()
     try:
         return run(manifest(MANIFEST), args.apply, args.minimum)
+    except InventoryError as exc:
+        print(exc, file=sys.stderr)
+        return 1
     except ERRORS as exc:
         print(f"Check manifest, account access and inventory ({type(exc).__name__})", file=sys.stderr)
         return 1
