@@ -1,4 +1,4 @@
-"""Publish two fail-closed checks from GitHub metadata. Never check out a target."""
+"""Publish fail-closed checks from GitHub metadata. Never check out a target."""
 
 import hashlib
 import json
@@ -7,6 +7,7 @@ import subprocess
 import sys
 from datetime import datetime, timedelta
 
+import classify_pr
 from governance import CHECKS
 from sync_labels import OWNER, eligible
 
@@ -190,8 +191,17 @@ def publish(repo, head, name, ok, app, runs, identity, summary):
 
 def identity_for(project, pull, app, bindings):
     values = [project["id"], pull["number"], pull["base"]["ref"], pull["base"]["sha"],
-              pull["head"]["sha"], app, bindings]
+              pull["head"]["sha"], pull["title"], app, bindings]
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+
+
+def label_failure(repo, pull, trusted):
+    if not trusted:
+        return "The PR head is external or shared by multiple pull requests."
+    try:
+        return classify_pr.reconcile(repo, pull, api, pages)
+    except ERRORS:
+        return "Cannot verify PR labels. Check label sync and Issues write access."
 
 
 def evaluate(repo, pull, bindings, app, identity, trusted):
@@ -212,8 +222,10 @@ def evaluate(repo, pull, bindings, app, identity, trusted):
     if live["state"] != "open" or live["head"]["sha"] != head or live["base"]["sha"] != pull["base"]["sha"]:
         raise ValueError("PR changed")
     publish(repo, head, CHECKS[0], ci, app, runs, identity, "Verified" if ci else ci_reason)
+    labels = label_failure(repo, live, trusted) if pull["title"] == live["title"] else "PR title changed."
+    publish(repo, head, CHECKS[2], not labels, app, runs, identity, labels or "Verified")
     publish(repo, head, CHECKS[1], review, app, runs, identity, reason or "Verified")
-    return ci and review
+    return ci and review and not labels
 
 
 def confirmed(repo, head, app, identity):

@@ -5,6 +5,7 @@ import os
 import sys
 from urllib.parse import quote
 
+from classify_pr import classified
 from governance import baseline
 from publish_governance import ERRORS, api, bindings_for, contract, identity_for, pages
 from sync_labels import OWNER, eligible
@@ -60,6 +61,7 @@ def proof(repo, project, app, bindings):
     head = pr["head"]["sha"]
     ensure(pr["head"]["repo"]["id"] == project["id"])
     current = api(f"{repo}/pulls/{pr['number']}")
+    ensure(current["title"] == pr["title"] and classified(current))
     ensure(current["head"]["repo"]["id"] == project["id"])
     ensure(current["base"]["ref"] == project["default_branch"])
     ensure(current["state"] == "open" and current["head"]["sha"] == head)

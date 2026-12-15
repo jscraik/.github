@@ -12,7 +12,8 @@ HEAD = "a" * 40
 APP = 88
 PROJECT = {"id": 7, "name": "example", "default_branch": "main"}
 PR = {"head": {"sha": HEAD, "repo": PROJECT}, "base": {"ref": "main", "sha": "b" * 40},
-      "draft": False, "number": 1, "state": "open"}
+      "draft": False, "number": 1, "state": "open", "title": "fix: example",
+      "labels": [{"name": "type: bug"}], "changed_files": 1}
 
 
 def run(name, app=APP):
@@ -94,8 +95,9 @@ class Publisher(unittest.TestCase):
         rows[0]["body"] = rows[0]["body"].replace("{", "!")
         rabbit = run("CodeRabbit", 347564)
         rabbit["app"]["slug"] = "coderabbitai"
-        pages.side_effect = [[rabbit, run("test", 1), run(CHECKS[1])], rows, []]
-        self.assertFalse(pub.evaluate("repo", PR, {"test": 1}, APP, "proof", True))
+        pages.side_effect = [[rabbit, run("test", 1), run(CHECKS[1])], rows, [], [{"filename": "app.py"}]]
+        with patch("classify_pr.rules", return_value={}):
+            self.assertFalse(pub.evaluate("repo", PR, {"test": 1}, APP, "proof", True))
         self.assertEqual(publish.call_args.args[2:4], (CHECKS[1], False))
         self.assertEqual(publish.call_args.args[-1], "Codex review summary could not be parsed.")
 

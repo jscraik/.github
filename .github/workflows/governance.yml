@@ -37,6 +37,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -B -m unittest discover -s scripts -p 'test_governance*.py'
+      - run: python3 -m pip install --only-binary=:all: --target "$RUNNER_TEMP/label-deps" PyYAML==6.0.3
+      - run: PYTHONPATH="$RUNNER_TEMP/label-deps" python3 -B -m unittest discover -s scripts -p 'test_pr_labels.py'
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
         id: publisher
         with:
@@ -47,8 +49,9 @@ jobs:
           permission-pull-requests: read
           permission-contents: read
       - id: audit
-        run: python3 -B scripts/publish_governance.py
+        run: PYTHONPATH="$RUNNER_TEMP/label-deps" python3 -B scripts/publish_governance.py
         env:
+          LABEL_SYNC_TOKEN: ${{ secrets.LABEL_SYNC_TOKEN }}
           GH_TOKEN: ${{ steps.publisher.outputs.token }}
 
   rules:
