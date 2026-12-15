@@ -110,12 +110,35 @@ checks. Add `--plan` to preview the proposed ruleset offline. No settings change
 Exit 0 means the requested configuration was observed or the plan rendered.
 Exit 1 means drift. Exit 2 means incomplete evidence or invalid input.
 
-Before enabling rules, verify that the app checks the current PR commit,
-reports `governance/ci` for the project's CI and `governance/review` for
-independent automated review. It must fail missing, skipped, stale or neutral
-evidence. Test a private project first. Preserve existing stricter rules,
-check bypass actors separately and roll back only the new ruleset if needed.
-Configuration alone cannot establish review quality or successful execution.
+### Activate shared branch governance
+
+Restrict the two Actions environments to the `main` branch before adding secrets.
+Install a private GitHub App on all repositories with Checks write, Contents
+and Pull requests read, and webhooks off. Save its PEM as
+`GOVERNANCE_PRIVATE_KEY` in `governance-publisher`. In `governance-admin`,
+save a fine-grained `GOVERNANCE_ADMIN_TOKEN` with Administration write and
+Pull requests read, restricted to the private pilot first.
+
+Set repository variables `GOVERNANCE_APP_ID`, `GOVERNANCE_CLIENT_ID`,
+`GOVERNANCE_PILOT_ID` (numeric repository ID) and `GOVERNANCE_CI_PROFILES`.
+Map repository IDs to trusted check names and numeric publisher IDs, for
+example `{"123":{"tests":15368}}`. Use `"*"` only for a verified common
+profile. Unmapped projects need a profile before enforcement.
+
+1. Run **Shared branch governance** in `publish` mode. Check a non-draft
+   same-repository PR. Require successful CI and clean Codex and CodeRabbit
+   summaries for its head. Push again and verify the old evidence cannot pass.
+2. Once both checks pass again, run `apply`, then `verify`. Apply creates
+   missing rules only with fresh PR proof. Verify reads saved and effective
+   rules. Existing protections stay in place. Close the test PR without merging.
+3. After pilot verification, extend admin access and set `GOVERNANCE_ROLLOUT`
+   to `enabled`. The 15-minute schedule discovers active projects including new
+   repositories. A project without a qualifying PR stays pending. Check the
+   verified count and run the audit above before claiming full coverage.
+
+Keep publishing while rolling back. Disable rollout first, then remove only
+the verified shared ruleset where necessary. Stop publishing only once no
+branch depends on the checks.
 
 <!-- AGENT-FIRST-WORKFLOW:START -->
 ## Portable validation

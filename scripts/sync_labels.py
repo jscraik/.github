@@ -9,8 +9,6 @@ import sys
 import time
 from pathlib import Path
 
-import yaml
-
 OWNER = "jscraik"
 MANIFEST = Path(__file__).resolve().parents[1] / ".github/labels.yml"
 
@@ -33,7 +31,12 @@ def label(row):
 
 
 def manifest(path):
-    rows = yaml.safe_load(path.read_text(encoding="utf-8"))
+    import yaml
+
+    try:
+        rows = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ValueError("Invalid manifest") from exc
     if not isinstance(rows, list) or not rows:
         raise ValueError("Expected a nonempty label manifest")
     wanted = dict(map(label, rows))
@@ -120,7 +123,7 @@ def reconcile(repository, wanted, apply):
         raise ValueError(f"Shared label drift ({len(pending)})")
 
 
-ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, yaml.YAMLError)
+ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, ImportError)
 
 
 def run(wanted, apply, minimum):
