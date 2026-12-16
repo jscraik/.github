@@ -104,6 +104,8 @@ def main():
     rollout = os.environ.get("ROLLOUT") == "enabled"
     apply = os.environ.get("MODE") == "apply"
     projects = targets(pilot, rollout)
+    if pilot not in profiles:
+        raise ValueError("Missing pilot profile")
     if rollout:
         reconcile(projects[pilot], app, profiles[pilot], False)
     verified = unmapped = 0

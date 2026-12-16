@@ -52,6 +52,22 @@ CONFIG = ("7", APP, {"7": {"test": 1}, "8": {"lint": 1}})
 
 @patch.dict(os.environ, {"GITHUB_OUTPUT": "", "ROLLOUT": "enabled", "MODE": "apply"})
 class CoverageTests(unittest.TestCase):
+    @patch.dict(os.environ, {"PILOT_ID": "7", "APP_ID": str(APP)})
+    def test_status_token_uses_decoded_provider_values(self):
+        os.environ["CI_PROFILES"] = r'{"7":{"ci/circleci: tests":"circleci-app\u005bbot\u005d"}}'
+        self.assertTrue(pub.needs_status_token())
+        os.environ["CI_PROFILES"] = json.dumps({"7": {pub.CIRCLECI: 1}})
+        self.assertFalse(pub.needs_status_token())
+
+    @patch.dict(os.environ, {"ROLLOUT": "", "MODE": "verify"})
+    @patch("reconcile_governance.contract", return_value=("7", APP, {"*": {"test": 1}}))
+    @patch("reconcile_governance.targets", return_value={"7": PROJECTS["7"]})
+    @patch("reconcile_governance.reconcile")
+    def test_verify_rejects_wildcard_only_pilot(self, reconcile, targets, contract):
+        with self.assertRaisesRegex(ValueError, "Missing pilot profile"):
+            admin.main()
+        reconcile.assert_not_called()
+
     @patch("publish_governance.contract", return_value=("7", APP, {"*": {"test": 1}}))
     @patch("publish_governance.inventory", return_value=PROJECTS)
     @patch("publish_governance.revoke_unmapped")

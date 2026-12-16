@@ -50,8 +50,13 @@ jobs:
           permission-checks: write
           permission-pull-requests: read
           permission-contents: read
+      - id: providers
+        working-directory: scripts
+        run: |
+          python3 -B -c 'from publish_governance import needs_status_token
+          print("statuses=" + str(needs_status_token()).lower())' >> "$GITHUB_OUTPUT"
       - id: statuses
-        if: contains(env.CI_PROFILES, 'circleci-app[bot]')
+        if: steps.providers.outputs.statuses == 'true'
         continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
         with:

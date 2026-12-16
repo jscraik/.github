@@ -64,6 +64,11 @@ def contract():
     return pilot, app, profiles
 
 
+def needs_status_token():
+    _, _, profiles = contract()
+    return any(CIRCLECI in bindings.values() for bindings in profiles.values())
+
+
 def validate(bindings, app):
     if not isinstance(bindings, dict) or not bindings:
         raise ValueError("No CI sources")
