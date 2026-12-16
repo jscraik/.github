@@ -16,7 +16,19 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
-from osv_inventory import Lock, Target, array, object_value, package, prepare_npm, require_prepared_npm, string, target
+from osv_inventory import (
+    Lock,
+    Target,
+    array,
+    object_value,
+    package,
+    prepare_npm,
+    prepare_pypi,
+    require_prepared_npm,
+    require_prepared_pypi,
+    string,
+    target,
+)
 
 VERSION = "2.7.1"
 MAX_AGE = timedelta(hours=24)
@@ -85,6 +97,7 @@ def prepare_database(inputs: Path, ecosystem: str) -> dict[str, str]:
 def prepare(inputs: Path, candidate: Target) -> None:
     inputs.mkdir(parents=True)
     prepare_npm(candidate, inputs)
+    prepare_pypi(candidate, inputs)
     ecosystems = {lock.ecosystem for lock in candidate.locks}
     asset, _ = ASSETS[platform.system(), platform.machine()]
     url = f"https://github.com/google/osv-scanner/releases/download/v{VERSION}/osv-scanner_{asset}"
@@ -190,12 +203,13 @@ def inventory(candidate: Target, evidence: Path) -> list[dict[str, Any]]:
 
 
 def identity(candidate: Target) -> dict[str, str | int]:
-    schema = 2 if any(lock.ecosystem == "npm" for lock in candidate.locks) else 1
+    schema = 3 if any(lock.ecosystem == "PyPI" for lock in candidate.locks) else 2
     return {"schema": schema, "candidate": candidate.candidate, "revision": candidate.revision, "scanner": VERSION}
 
 
 def scan(candidate: Target, inputs: Path, evidence: Path) -> None:
     require_prepared_npm(candidate, inputs)
+    require_prepared_pypi(candidate, inputs)
     checked_binary(inputs)
     advisory = prepared_snapshots(inputs, {lock.ecosystem for lock in candidate.locks})
     evidence.mkdir(parents=True)

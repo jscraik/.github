@@ -21,7 +21,15 @@ against the registry's version record. A failed lookup blocks preparation.
 Keep the prepared `npm-registry.json` with the trusted inputs outside the
 candidate checkout. Offline runs compare all locked artifacts with that
 file. Prepare again when the artifact inventory changes. Receipts covering
-npm use schema 2, so rerun any npm job with a schema 1 receipt.
+only npm use schema 2.
+
+For `uv.lock`, preparation requests each registry package's release metadata
+from `pypi.org`. Every locked wheel and source distribution must match the
+release's file type, URL, SHA-256 and byte size. Keep `pypi-registry.json`
+with the trusted inputs outside the checkout. Offline runs require that
+manifest to match the complete locked artifact inventory. Receipts covering
+PyPI, including mixed inventories, require schema 3. Rerun preparation and
+validation when upgrading from an earlier schema.
 
 An editable uv project root is recorded separately. Its reported findings
 count when checking the scanner exit code. Only registry dependencies

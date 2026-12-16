@@ -8,7 +8,16 @@ from pathlib import Path
 from unittest.mock import patch
 
 from osv_audit import database_url, evidence_row, identity, inventory, now, verify, write_json
-from osv_inventory import Lock, Target, npm_inventory, prepare_npm, require_prepared_npm, source_inventory
+from osv_inventory import (
+    Lock,
+    Target,
+    npm_inventory,
+    prepare_npm,
+    prepare_pypi,
+    require_prepared_npm,
+    require_prepared_pypi,
+    source_inventory,
+)
 
 INTEGRITY = "sha512-" + "A" * 86 + "=="
 
@@ -137,6 +146,87 @@ class RegistryTests(unittest.TestCase):
         packages = {"node_modules/a": self.entry, "node_modules/b": self.entry | {"resolved": self.url + ".other"}}
         with self.assertRaisesRegex(ValueError, "conflicting npm"):
             npm_inventory(json.dumps({"lockfileVersion": 3, "packages": packages}).encode())
+
+
+class PyPIRegistryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.inputs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.wheel = self.artifact("bdist_wheel", "example-1.whl", "a")
+        self.source = self.artifact("sdist", "example-1.tar.gz", "b")
+        self.fetch = self.enterContext(patch("osv_inventory.registry_json"))
+        self.fetch.return_value = {
+            "info": {"name": "Example_Name", "version": "1"},
+            "urls": [self.wheel, self.source],
+        }
+
+    @staticmethod
+    def artifact(kind, filename, digit):
+        return {"packagetype": kind, "url": "https://files.pythonhosted.org/" + filename,
+                "digests": {"sha256": digit * 64}, "size": 125}
+
+    @staticmethod
+    def record(item):
+        return (f'{{ url = "{item["url"]}", hash = "sha256:{item["digests"]["sha256"]}", '
+                f'size = {item["size"]} }}')
+
+    def candidate(self, files=None) -> Target:
+        contents = [
+            '[[package]]', 'name = "local"', 'version = "1"', 'source = { editable = "." }',
+            '[[package]]', 'name = "example-name"', 'version = "1"',
+            'source = { registry = "https://pypi.org/simple" }',
+        ]
+        if files is None:
+            files = f"sdist = {self.record(self.source)}\nwheels = [{self.record(self.wheel)}]"
+        contents.append(files)
+        lock = Lock("uv.lock", "PyPI", "\n".join(contents).encode(), frozenset({("example-name", "1")}),
+                    frozenset({("local", "1")}))
+        return Target("a" * 40, "a" * 40, (lock,))
+
+    def test_release_artifacts_match_and_offline_replay_uses_no_network(self) -> None:
+        candidate = self.candidate()
+        prepare_pypi(candidate, self.inputs)
+        require_prepared_pypi(candidate, self.inputs)
+        self.fetch.assert_called_once_with("https://pypi.org/pypi/example-name/1/json")
+
+    def test_every_wheel_and_source_field_must_match(self) -> None:
+        for item in (self.wheel, self.source):
+            for change in ({"url": item["url"] + ".other"}, {"digests": {"sha256": "c" * 64}}, {"size": 126}):
+                with self.subTest(kind=item["packagetype"], field=list(change)):
+                    record = self.record(item | change)
+                    files = f"sdist = {record}" if item is self.source else f"wheels = [{self.record(item)}, {record}]"
+                    with self.assertRaisesRegex(ValueError, "differs from PyPI"):
+                        prepare_pypi(self.candidate(files), self.inputs)
+                    self.assertFalse((self.inputs / "pypi-registry.json").exists())
+
+    def test_artifact_type_and_release_identity_are_checked(self) -> None:
+        with self.assertRaisesRegex(ValueError, "differs from PyPI"):
+            prepare_pypi(self.candidate(f"sdist = {self.record(self.wheel)}"), self.inputs)
+        self.fetch.return_value["info"]["version"] = "2"
+        with self.assertRaisesRegex(ValueError, "identity mismatch"):
+            prepare_pypi(self.candidate(), self.inputs)
+
+    def test_missing_artifacts_and_invalid_size_block_preparation(self) -> None:
+        for files in ("", "wheels = []", f'sdist = {self.record(self.source | {"size": 0})}'):
+            with self.subTest(files=files), self.assertRaises(ValueError):
+                prepare_pypi(self.candidate(files), self.inputs)
+        self.fetch.assert_not_called()
+
+    def test_missing_or_changed_offline_artifacts_block_replay(self) -> None:
+        candidate = self.candidate()
+        with self.assertRaises(FileNotFoundError):
+            require_prepared_pypi(candidate, self.inputs)
+        prepare_pypi(candidate, self.inputs)
+        with self.assertRaisesRegex(ValueError, "prepared PyPI"):
+            require_prepared_pypi(self.candidate(f"sdist = {self.record(self.source)}"), self.inputs)
+
+    def test_legacy_python_and_mixed_receipts_are_rejected(self) -> None:
+        candidate = self.candidate()
+        npm = Lock("package-lock.json", "npm", b"lock", frozenset(), frozenset())
+        mixed = Target(candidate.candidate, candidate.revision, (*candidate.locks, npm))
+        for target, schema in ((candidate, 1), (mixed, 2)):
+            write_json(self.inputs / "receipt.json", identity(target) | {"schema": schema})
+            with self.assertRaisesRegex(ValueError, "different candidate or audit contract"):
+                verify(target, self.inputs)
 
 
 class InventoryTests(unittest.TestCase):

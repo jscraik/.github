@@ -141,13 +141,17 @@ def npm_inventory(contents: bytes) -> set[Package]:
     return set(npm_artifacts(contents))
 
 
+def registry_json(url: str) -> dict[str, Any]:
+    command = ("curl", "-q", "-fsS", "--max-time", "20", "--retry", "2", "--max-filesize", "8388608", url)
+    return object_value(json.loads(subprocess.check_output(command, timeout=70)))
+
+
 def registry_artifact(key: Package) -> tuple[str, str]:
     name, version = key
     if not re.fullmatch(r"(?:@[\w.-]+/)?[\w~-][\w.~-]*", name) or not re.fullmatch(r"\d[\w.+-]*", version):
         raise ValueError(f"invalid npm registry identity {key!r}")
     url = f"https://registry.npmjs.org/{quote(name, safe='@')}/{quote(version, safe='')}"
-    command = ("curl", "-q", "-fsS", "--max-time", "20", "--retry", "2", "--max-filesize", "8388608", url)
-    metadata = object_value(json.loads(subprocess.check_output(command, timeout=70)))
+    metadata = registry_json(url)
     if (metadata["name"], metadata["version"]) != key:
         raise ValueError(f"npm registry identity mismatch for {key!r}")
     dist = object_value(metadata["dist"])
@@ -180,6 +184,76 @@ def require_prepared_npm(candidate: Target, inputs: Path) -> None:
     manifest = npm_manifest(candidate)
     if manifest and json.loads((inputs / "npm-registry.json").read_text()) != manifest:
         raise ValueError("prepared npm registry metadata differs from the lockfiles")
+
+
+PythonArtifact = tuple[str, str, str, int]
+
+
+def python_artifact(kind: str, url: Any, digest: Any, size: Any) -> PythonArtifact:
+    if type(size) is not int or size <= 0 or not re.fullmatch(r"sha256:[a-f0-9]{64}", string(digest)):
+        raise ValueError("invalid PyPI artifact hash or size")
+    if not string(url).startswith("https://files.pythonhosted.org/"):
+        raise ValueError("expected a public PyPI artifact URL")
+    return kind, url, digest, size
+
+
+def locked_artifacts(entry: dict[str, Any]) -> set[PythonArtifact]:
+    files = [("bdist_wheel", object_value(item)) for item in array(entry.get("wheels", []))]
+    if "sdist" in entry:
+        files.append(("sdist", object_value(entry["sdist"])))
+    if not files:
+        raise ValueError("missing PyPI release artifacts")
+    return {python_artifact(kind, item["url"], item["hash"], item["size"]) for kind, item in files}
+
+
+def pypi_release(key: Package) -> set[PythonArtifact]:
+    name, version = key
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) or not re.fullmatch(r"[0-9][a-zA-Z0-9.!+_-]*", version):
+        raise ValueError(f"invalid PyPI release identity {key!r}")
+    metadata = registry_json(f"https://pypi.org/pypi/{name}/{quote(version, safe='')}/json")
+    info = object_value(metadata["info"])
+    if package(info["name"], info["version"], "PyPI") != key:
+        raise ValueError(f"PyPI release identity mismatch for {key!r}")
+    return {
+        python_artifact(item["packagetype"], item["url"], "sha256:" + item["digests"]["sha256"], item["size"])
+        for item in array(metadata["urls"]) if item["packagetype"] in ("sdist", "bdist_wheel")
+    }
+
+
+def pypi_artifacts(candidate: Target) -> dict[Package, set[PythonArtifact]]:
+    artifacts: dict[Package, set[PythonArtifact]] = {}
+    for lock in candidate.locks:
+        if lock.ecosystem != "PyPI":
+            continue
+        for entry in tomllib.loads(lock.contents.decode())["package"]:
+            if entry["source"] in ({"editable": "."}, {"virtual": "."}):
+                if "sdist" in entry or "wheels" in entry:
+                    raise ValueError("unexpected artifacts on a local root")
+                continue
+            key = package(entry["name"], entry["version"], "PyPI")
+            artifacts.setdefault(key, set()).update(locked_artifacts(entry))
+    return artifacts
+
+
+def pypi_manifest(artifacts: dict[Package, set[PythonArtifact]]) -> list[list[Any]]:
+    return [[*key, *file] for key in sorted(artifacts) for file in sorted(artifacts[key])]
+
+
+def prepare_pypi(candidate: Target, inputs: Path) -> None:
+    artifacts = pypi_artifacts(candidate)
+    if not artifacts:
+        return
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for key, release in zip(artifacts, pool.map(pypi_release, artifacts), strict=True):
+            if not artifacts[key].issubset(release):
+                raise ValueError(f"locked artifact differs from PyPI release {key!r}")
+    (inputs / "pypi-registry.json").write_text(json.dumps(pypi_manifest(artifacts)), encoding="utf-8")
+
+
+def require_prepared_pypi(candidate: Target, inputs: Path) -> None:
+    expected = pypi_manifest(pypi_artifacts(candidate))
+    if expected and (inputs / "pypi-registry.json").read_text(encoding="utf-8") != json.dumps(expected):
+        raise ValueError("prepared PyPI metadata differs from the lockfiles")
 
 
 def read_lock(root: Path, revision: str, name: str) -> Lock:
