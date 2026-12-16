@@ -3,6 +3,8 @@ name: Audit receipt regressions
 on:
   pull_request:
     paths:
+      - OSV-AUDIT.md
+      - .github/workflows/dependency-audit.yml
       - .github/workflows/audit-regressions.yml
       - scripts/osv_*.py
       - scripts/test_osv_audit.py

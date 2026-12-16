@@ -22,6 +22,38 @@ from osv_inventory import (
 INTEGRITY = "sha512-" + "A" * 86 + "=="
 
 
+class CallerGuidanceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        guide = (root / "OSV-AUDIT.md").read_text(encoding="utf-8")
+        self.gate = guide.split("## Establish who controls the CI gate\n")[1].split("\n## ")[0]
+        self.actions = self.gate.split("### GitHub Actions\n")[1]
+
+    def test_required_rule_selects_a_specific_caller_revision(self) -> None:
+        rule = json.loads(self.actions.split("```json\n")[1].split("```")[0])
+        self.assertEqual(rule["type"], "workflows")
+        [caller] = rule["parameters"]["workflows"]
+        self.assertEqual(set(caller), {"repository_id", "path", "sha"})
+        self.assertIs(type(caller["repository_id"]), int)
+        self.assertGreater(caller["repository_id"], 0)
+        self.assertRegex(caller["path"], r"^\.github/workflows/[\w-]+\.ya?ml$")
+        self.assertNotEqual(caller["path"], ".github/workflows/dependency-audit.yml")
+        self.assertRegex(caller["sha"], r"^[0-9a-f]{40}$")
+
+    def test_candidate_owned_checks_are_advisory(self) -> None:
+        text = " ".join(self.gate.split())
+        self.assertIn("Treat a PR-editable caller as advisory", text)
+        self.assertIn("A check name and publisher alone cannot prove which workflow ran", text)
+        self.assertIn("missing or failed invocation blocks merging", text)
+        self.assertNotIn("require the observed audit check", text)
+
+    def test_required_caller_covers_pr_and_queue_events(self) -> None:
+        self.assertIn("`pull_request`", self.actions)
+        self.assertIn("`merge_group`", self.actions)
+        self.assertIn("reviewed full SHA of the callee", self.actions)
+        self.assertIn("propagate failures", self.actions)
+
+
 class AuditEvidenceTests(unittest.TestCase):
     def setUp(self) -> None:
         self.evidence = Path(self.enterContext(tempfile.TemporaryDirectory()))

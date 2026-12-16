@@ -47,7 +47,12 @@ audit. Extend and test a new format before enrolling a repository that needs
 it. Each report reconciles distinct package names and versions, including
 transitive dependencies.
 
-## Use the existing CI gate
+## Establish who controls the CI gate
+
+Treat a PR-editable caller as advisory. Before relying on a result for
+merge, verify that the platform selects a reviewed caller independently
+of the candidate. A check name and publisher alone cannot prove which
+workflow ran. This also applies to a required job that depends on the audit.
 
 Pin the runner to the reviewed full commit SHA. Run the audit on each candidate
 that can enter the required PR gate, including documentation-only changes.
@@ -69,16 +74,44 @@ Pass the verified pull request head as the candidate if the provider exposes
 it under a different variable. The runner compares it with the checked-out
 revision or the second parent of its prepared merge. Persist the report and
 receipt for the same workflow. Add the audit job to the prerequisites of the
-existing required validation job.
+existing required validation job only when the provider enforces that
+dependency outside the candidate's control.
 
 ### GitHub Actions
 
-Call `jscraik/.github/.github/workflows/dependency-audit.yml@<reviewed-full-sha>`
-from the repository's existing PR workflow. Include `merge_group` if merge
-queues are enabled. Configure the existing required validation job to depend
-on the audit or require the observed audit check from the expected GitHub
-App. The reusable workflow checks out its runner at the workflow revision
-and uses read-only contents access.
+The shared `dependency-audit.yml` is a reusable `workflow_call` callee.
+Pinning its SHA protects the selected implementation only after invocation.
+An ordinary PR workflow provides advisory feedback even when GitHub Actions
+is the expected publisher.
+
+For enforcement, require an independently controlled caller through an
+active organization or enterprise ruleset on the target branch. Verify the
+caller repository ID, workflow path and full commit SHA against a reviewed
+record outside the PR. The example below uses illustrative values for the
+caller, separate from the reusable workflow's pin.
+
+```json
+{
+  "type": "workflows",
+  "parameters": {
+    "workflows": [{
+      "repository_id": 123456789,
+      "path": ".github/workflows/required-dependencies.yml",
+      "sha": "0123456789abcdef0123456789abcdef01234567"
+    }]
+  }
+}
+```
+
+Review the caller at that exact revision. It must cover `pull_request` and
+`merge_group` for queued merges, invoke the reviewed full SHA of the callee
+without optional conditions, and propagate failures. Verify the effective
+rule, applicable bypasses and successful run for the tested revision.
+Confirm a missing or failed invocation blocks merging even when a same-name
+status passes. Keep the integration advisory wherever this proof is missing.
+
+[GitHub workflow rules](https://docs.github.com/en/rest/orgs/rules)
+and [supported events](https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules#supported-ruleset-workflow-events)
 
 ## Codex Cloud preflight
 
@@ -112,9 +145,8 @@ provider job for required checks.
 - **KISS Flow Check.** Trace the committed inventory, prepared inputs,
   scanner output, receipt and required CI job. Inspect one pass and one
   rejection through the same entrypoint.
-- **GitHub Governance.** Read the live ruleset and branch protection and
-  verify that the observed provider check reaches the protected branch.
-  Record any missing rule or unverified reporting app for the maintainer.
+- **GitHub Governance.** Verify the effective rule and independently selected
+  caller on the protected branch. Record any missing caller proof as advisory.
 
 The receipt records the candidate, tested revision, scanner version, advisory
 sources and timestamps, lockfile and report hashes, package counts and findings.
