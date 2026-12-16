@@ -10,7 +10,14 @@ review retain their roles.
 Commit `.osv-audit.json` at the repository root. List every supported tracked
 lockfile by repository-relative path. The initial profile covers public npm
 registry packages in package-lock versions 2 and 3 and public PyPI packages
-in `uv.lock`. An editable uv project root is recorded separately.
+in `uv.lock`. Each installed npm dependency must include an explicit
+`resolved` URL under `https://registry.npmjs.org/`. Regenerate lockfiles
+with `omit-lockfile-registry-resolved` disabled before enrolment so the
+runner can verify the registry source.
+
+An editable uv project root is recorded separately. Its reported findings
+count when checking the scanner exit code. Only registry dependencies
+contribute findings to the acceptance decision.
 
 ```json
 {

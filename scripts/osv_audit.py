@@ -137,12 +137,15 @@ def package_row(row: Any, ecosystem: str) -> tuple[tuple[str, str], list[str]]:
     return package(record["name"], record["version"], ecosystem), ids
 
 
-def report_inventory(lock: Lock, rows: list[Any]) -> list[str]:
+def report_inventory(lock: Lock, rows: list[Any], status: int) -> list[str]:
     parsed = [package_row(row, lock.ecosystem) for row in rows]
     observed = {key for key, _ in parsed} - lock.local
     if observed != lock.packages:
         raise ValueError(f"incomplete OSV inventory for {lock.name!r}")
-    return sorted({identifier for _, ids in parsed for identifier in ids})
+    # The scanner counts editable roots in its exit status, even outside registry coverage.
+    if status != int(any(ids for _, ids in parsed)):
+        raise ValueError("OSV report and scanner exit disagree")
+    return sorted({identifier for key, ids in parsed if key in lock.packages for identifier in ids})
 
 
 def audit_lock(lock: Lock, inputs: Path, evidence: Path, scratch: Path, index: int) -> None:
@@ -172,9 +175,7 @@ def evidence_row(lock: Lock, report: Path) -> dict[str, Any]:
     data = object_value(json.loads(report.read_text()))
     if data["lockfile"] != lock.name or type(data["exit"]) is not int:
         raise ValueError("OSV report has invalid lockfile or exit metadata")
-    findings = report_inventory(lock, array(data["packages"]))
-    if data["exit"] != int(bool(findings)):
-        raise ValueError("OSV report and scanner exit disagree")
+    findings = report_inventory(lock, array(data["packages"]), data["exit"])
     return {
         "path": lock.name, "ecosystem": lock.ecosystem, "lock_sha256": lock.sha256,
         "report_sha256": digest(report), "package_versions": len(lock.packages),

@@ -106,6 +106,8 @@ def source_inventory(entries: list[Any]) -> tuple[set[Package], set[Package]]:
 
 
 def npm_package(location: str, entry: dict[str, Any]) -> Package:
+    if "resolved" not in entry:
+        raise ValueError(f"{location!r} requires a resolved URL to verify the public npm registry")
     source = urlsplit(string(entry["resolved"]))
     if source.scheme != "https" or source.netloc != "registry.npmjs.org":
         raise ValueError("unsupported npm lockfile package source")

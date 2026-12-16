@@ -6,7 +6,7 @@ import unittest
 from datetime import timedelta
 from pathlib import Path
 
-from osv_audit import database_url, identity, inventory, now, verify, write_json
+from osv_audit import database_url, evidence_row, identity, inventory, now, verify, write_json
 from osv_inventory import Lock, Target, npm_inventory, source_inventory
 
 
@@ -27,6 +27,21 @@ class AuditEvidenceTests(unittest.TestCase):
 
     def test_complete_evidence_passes(self) -> None:
         verify(self.target, self.evidence)
+
+    def test_editable_root_counts_only_toward_scanner_exit(self) -> None:
+        lock = Lock("uv.lock", "PyPI", b"lock", frozenset({("dep", "2")}), frozenset({("root", "1")}))
+        root = {"package": {"name": "root", "version": "1", "ecosystem": "PyPI"},
+                "vulnerabilities": [{"id": "LOCAL"}]}
+        dep = {"package": {"name": "dep", "version": "2", "ecosystem": "PyPI"}}
+        report = {"lockfile": lock.name, "packages": [root, dep], "exit": 1}
+        write_json(self.report, report)
+        self.assertEqual(evidence_row(lock, self.report)["findings"], [])
+        write_json(self.report, report | {"exit": 0})
+        with self.assertRaisesRegex(ValueError, "scanner exit disagree"):
+            evidence_row(lock, self.report)
+        dep["vulnerabilities"] = [{"id": "REGISTRY"}]
+        write_json(self.report, report)
+        self.assertEqual(evidence_row(lock, self.report)["findings"], ["REGISTRY"])
 
     def test_missing_report_fails(self) -> None:
         self.report.unlink()
@@ -62,6 +77,17 @@ class AuditEvidenceTests(unittest.TestCase):
 
 
 class InventoryTests(unittest.TestCase):
+    def test_npm_requires_explicit_public_registry_provenance(self) -> None:
+        for version in (2, 3):
+            with self.subTest(version=version):
+                entry = {"version": "1.0.0"}
+                value = {"lockfileVersion": version, "packages": {"node_modules/widget": entry}}
+                with self.assertRaisesRegex(ValueError, "requires a resolved URL"):
+                    npm_inventory(json.dumps(value).encode())
+                entry["resolved"] = "https://other.example/widget.tgz"
+                with self.assertRaisesRegex(ValueError, "unsupported npm"):
+                    npm_inventory(json.dumps(value).encode())
+
     def test_npm_aliases_and_distinct_versions(self) -> None:
         registry = "https://registry.npmjs.org/"
         packages = {
