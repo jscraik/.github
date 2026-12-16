@@ -7,10 +7,11 @@ import json
 import re
 import subprocess
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 LOCK_FORMATS = {"uv.lock": "PyPI", "package-lock.json": "npm"}
 UNSUPPORTED_LOCKS = {
@@ -117,12 +118,68 @@ def npm_package(location: str, entry: dict[str, Any]) -> Package:
     return package(entry.get("name", name), entry["version"], "npm")
 
 
-def npm_inventory(contents: bytes) -> set[Package]:
+def npm_artifacts(contents: bytes) -> dict[Package, tuple[str, str]]:
     data = object_value(json.loads(contents))
     if data["lockfileVersion"] not in (2, 3):
         raise ValueError("expected npm lockfile version 2 or 3")
     entries = object_value(data["packages"])
-    return {npm_package(location, object_value(entry)) for location, entry in entries.items() if location}
+    artifacts = {}
+    for location, entry in entries.items():
+        if not location:
+            continue
+        key = npm_package(location, object_value(entry))
+        integrity = string(entry.get("integrity"))
+        if not re.fullmatch(r"sha512-[A-Za-z0-9+/]{86}==", integrity):
+            raise ValueError(f"expected SHA-512 integrity for {location!r}")
+        artifact = (entry["resolved"], integrity)
+        if artifacts.setdefault(key, artifact) != artifact:
+            raise ValueError(f"conflicting npm artifacts for {key!r}")
+    return artifacts
+
+
+def npm_inventory(contents: bytes) -> set[Package]:
+    return set(npm_artifacts(contents))
+
+
+def registry_artifact(key: Package) -> tuple[str, str]:
+    name, version = key
+    if not re.fullmatch(r"(?:@[\w.-]+/)?[\w~-][\w.~-]*", name) or not re.fullmatch(r"\d[\w.+-]*", version):
+        raise ValueError(f"invalid npm registry identity {key!r}")
+    url = f"https://registry.npmjs.org/{quote(name, safe='@')}/{quote(version, safe='')}"
+    command = ("curl", "-q", "-fsS", "--max-time", "20", "--retry", "2", "--max-filesize", "8388608", url)
+    metadata = object_value(json.loads(subprocess.check_output(command, timeout=70)))
+    if (metadata["name"], metadata["version"]) != key:
+        raise ValueError(f"npm registry identity mismatch for {key!r}")
+    dist = object_value(metadata["dist"])
+    return string(dist["tarball"]), string(dist["integrity"])
+
+
+def npm_manifest(candidate: Target) -> list[list[str]]:
+    artifacts = {}
+    for lock in candidate.locks:
+        if lock.ecosystem == "npm":
+            for key, artifact in npm_artifacts(lock.contents).items():
+                if artifacts.setdefault(key, artifact) != artifact:
+                    raise ValueError(f"conflicting npm artifacts for {key!r}")
+    return [[*key, *artifact] for key, artifact in sorted(artifacts.items())]
+
+
+def prepare_npm(candidate: Target, inputs: Path) -> None:
+    manifest = npm_manifest(candidate)
+    if not manifest:
+        return
+    keys = [(name, version) for name, version, _, _ in manifest]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for row, trusted in zip(manifest, pool.map(registry_artifact, keys), strict=True):
+            if tuple(row[2:]) != trusted:
+                raise ValueError(f"npm registry tarball or integrity mismatch for {row[:2]!r}")
+    (inputs / "npm-registry.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def require_prepared_npm(candidate: Target, inputs: Path) -> None:
+    manifest = npm_manifest(candidate)
+    if manifest and json.loads((inputs / "npm-registry.json").read_text()) != manifest:
+        raise ValueError("prepared npm registry metadata differs from the lockfiles")
 
 
 def read_lock(root: Path, revision: str, name: str) -> Lock:

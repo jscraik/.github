@@ -16,7 +16,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
-from osv_inventory import Lock, Target, array, object_value, package, string, target
+from osv_inventory import Lock, Target, array, object_value, package, prepare_npm, require_prepared_npm, string, target
 
 VERSION = "2.7.1"
 MAX_AGE = timedelta(hours=24)
@@ -82,8 +82,10 @@ def prepare_database(inputs: Path, ecosystem: str) -> dict[str, str]:
     return {"source": url, "updated_at": updated, "sha256": digest(path)}
 
 
-def prepare(inputs: Path, ecosystems: set[str]) -> None:
+def prepare(inputs: Path, candidate: Target) -> None:
     inputs.mkdir(parents=True)
+    prepare_npm(candidate, inputs)
+    ecosystems = {lock.ecosystem for lock in candidate.locks}
     asset, _ = ASSETS[platform.system(), platform.machine()]
     url = f"https://github.com/google/osv-scanner/releases/download/v{VERSION}/osv-scanner_{asset}"
     download(url, inputs / "osv-scanner")
@@ -188,10 +190,12 @@ def inventory(candidate: Target, evidence: Path) -> list[dict[str, Any]]:
 
 
 def identity(candidate: Target) -> dict[str, str | int]:
-    return {"schema": 1, "candidate": candidate.candidate, "revision": candidate.revision, "scanner": VERSION}
+    schema = 2 if any(lock.ecosystem == "npm" for lock in candidate.locks) else 1
+    return {"schema": schema, "candidate": candidate.candidate, "revision": candidate.revision, "scanner": VERSION}
 
 
 def scan(candidate: Target, inputs: Path, evidence: Path) -> None:
+    require_prepared_npm(candidate, inputs)
     checked_binary(inputs)
     advisory = prepared_snapshots(inputs, {lock.ecosystem for lock in candidate.locks})
     evidence.mkdir(parents=True)
@@ -245,22 +249,21 @@ def arguments() -> argparse.Namespace:
 
 def execute(args: argparse.Namespace) -> None:
     candidate = target(args.repository.resolve(), args.candidate)
-    ecosystems = {lock.ecosystem for lock in candidate.locks}
     if args.action == "prepare":
-        prepare(args.inputs.resolve(), ecosystems)
+        prepare(args.inputs.resolve(), candidate)
         return
     evidence = args.evidence.resolve()
     if args.action == "run":
-        scan_online(candidate, evidence, ecosystems)
+        scan_online(candidate, evidence)
     elif args.action == "scan":
         scan(candidate, args.inputs.resolve(), evidence)
     verify(candidate, evidence)
 
 
-def scan_online(candidate: Target, evidence: Path, ecosystems: set[str]) -> None:
+def scan_online(candidate: Target, evidence: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="shared-osv-inputs-") as directory:
         inputs = Path(directory) / "inputs"
-        prepare(inputs, ecosystems)
+        prepare(inputs, candidate)
         scan(candidate, inputs, evidence)
 
 

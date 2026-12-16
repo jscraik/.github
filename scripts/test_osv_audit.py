@@ -5,9 +5,12 @@ import tempfile
 import unittest
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from osv_audit import database_url, evidence_row, identity, inventory, now, verify, write_json
-from osv_inventory import Lock, Target, npm_inventory, source_inventory
+from osv_inventory import Lock, Target, npm_inventory, prepare_npm, require_prepared_npm, source_inventory
+
+INTEGRITY = "sha512-" + "A" * 86 + "=="
 
 
 class AuditEvidenceTests(unittest.TestCase):
@@ -27,6 +30,12 @@ class AuditEvidenceTests(unittest.TestCase):
 
     def test_complete_evidence_passes(self) -> None:
         verify(self.target, self.evidence)
+
+    def test_npm_receipt_before_registry_validation_is_rejected(self) -> None:
+        payload = json.loads(self.receipt.read_text())
+        write_json(self.receipt, payload | {"schema": 1})
+        with self.assertRaisesRegex(ValueError, "different candidate or audit contract"):
+            verify(self.target, self.evidence)
 
     def test_editable_root_counts_only_toward_scanner_exit(self) -> None:
         lock = Lock("uv.lock", "PyPI", b"lock", frozenset({("dep", "2")}), frozenset({("root", "1")}))
@@ -76,6 +85,60 @@ class AuditEvidenceTests(unittest.TestCase):
             verify(self.target, self.evidence)
 
 
+class RegistryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.inputs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.url = "https://registry.npmjs.org/@scope/widget/-/widget-1.0.0.tgz"
+        self.entry = {"name": "@scope/widget", "version": "1.0.0", "resolved": self.url, "integrity": INTEGRITY}
+        self.metadata = {"name": "@scope/widget", "version": "1.0.0",
+                         "dist": {"tarball": self.url, "integrity": INTEGRITY}}
+        self.fetch = self.enterContext(patch("osv_inventory.subprocess.check_output"))
+        self.fetch.return_value = json.dumps(self.metadata).encode()
+
+    def candidate(self, version=3, **changes) -> Target:
+        packages = {"node_modules/alias": self.entry | changes}
+        contents = json.dumps({"lockfileVersion": version, "packages": packages}).encode()
+        lock = Lock("package-lock.json", "npm", contents, frozenset(npm_inventory(contents)), frozenset())
+        return Target("a" * 40, "a" * 40, (lock,))
+
+    def test_scoped_alias_checked_once_and_reused_offline(self) -> None:
+        candidate = self.candidate()
+        prepare_npm(candidate, self.inputs)
+        require_prepared_npm(candidate, self.inputs)
+        self.fetch.assert_called_once()
+        self.assertEqual(self.fetch.call_args.args[0][-1], "https://registry.npmjs.org/@scope%2Fwidget/1.0.0")
+
+    def test_registry_mismatch_blocks_preparation(self) -> None:
+        for version in (2, 3):
+            for change in ({"resolved": self.url + ".other"}, {"integrity": "sha512-" + "B" * 86 + "=="}):
+                with self.subTest(version=version, field=list(change)):
+                    with self.assertRaisesRegex(ValueError, "tarball or integrity mismatch"):
+                        prepare_npm(self.candidate(version, **change), self.inputs)
+                    self.assertFalse((self.inputs / "npm-registry.json").exists())
+
+    def test_registry_response_must_identify_requested_version(self) -> None:
+        self.fetch.return_value = json.dumps(self.metadata | {"version": "1.0.1"}).encode()
+        with self.assertRaisesRegex(ValueError, "identity mismatch"):
+            prepare_npm(self.candidate(), self.inputs)
+
+    def test_missing_integrity_rejected(self) -> None:
+        del self.entry["integrity"]
+        with self.assertRaises(ValueError):
+            self.candidate()
+
+    def test_offline_metadata_required_and_bound_to_artifact(self) -> None:
+        with self.assertRaises(FileNotFoundError):
+            require_prepared_npm(self.candidate(), self.inputs)
+        prepare_npm(self.candidate(), self.inputs)
+        with self.assertRaisesRegex(ValueError, "prepared npm"):
+            require_prepared_npm(self.candidate(resolved=self.url + ".other"), self.inputs)
+
+    def test_conflicting_duplicate_is_rejected_before_deduplication(self) -> None:
+        packages = {"node_modules/a": self.entry, "node_modules/b": self.entry | {"resolved": self.url + ".other"}}
+        with self.assertRaisesRegex(ValueError, "conflicting npm"):
+            npm_inventory(json.dumps({"lockfileVersion": 3, "packages": packages}).encode())
+
+
 class InventoryTests(unittest.TestCase):
     def test_npm_requires_explicit_public_registry_provenance(self) -> None:
         for version in (2, 3):
@@ -92,8 +155,8 @@ class InventoryTests(unittest.TestCase):
         registry = "https://registry.npmjs.org/"
         packages = {
             "": {"name": "local", "version": "1.0.0"},
-            "node_modules/alias": {"name": "@scope/widget", "version": "2", "resolved": registry + "a"},
-            "node_modules/other/node_modules/@scope/widget": {"version": "1", "resolved": registry + "b"},
+            "node_modules/alias": {"name": "@scope/widget", "version": "2", "resolved": registry + "a", "integrity": INTEGRITY},
+            "node_modules/other/node_modules/@scope/widget": {"version": "1", "resolved": registry + "b", "integrity": INTEGRITY},
         }
         value = {"lockfileVersion": 3, "packages": packages}
         self.assertEqual(npm_inventory(json.dumps(value).encode()), {("@scope/widget", "1"), ("@scope/widget", "2")})

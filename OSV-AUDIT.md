@@ -13,7 +13,15 @@ registry packages in package-lock versions 2 and 3 and public PyPI packages
 in `uv.lock`. Each installed npm dependency must include an explicit
 `resolved` URL under `https://registry.npmjs.org/`. Regenerate lockfiles
 with `omit-lockfile-registry-resolved` disabled before enrolment so the
-runner can verify the registry source.
+runner can verify the registry source. Each entry also requires SHA-512
+integrity. During preparation the runner sends package names and versions
+to the public npm registry and checks each tarball URL and integrity value
+against the registry's version record. A failed lookup blocks preparation.
+
+Keep the prepared `npm-registry.json` with the trusted inputs outside the
+candidate checkout. Offline runs compare all locked artifacts with that
+file. Prepare again when the artifact inventory changes. Receipts covering
+npm use schema 2, so rerun any npm job with a schema 1 receipt.
 
 An editable uv project root is recorded separately. Its reported findings
 count when checking the scanner exit code. Only registry dependencies
