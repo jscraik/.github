@@ -8,7 +8,7 @@ import yaml
 
 import classify_pr as labels
 import publish_governance as publisher
-from test_governance_rollout import APP, CHECKS, PR
+from test_governance_rollout import APP, CHECKS, PR, run
 
 
 def pull(*names):
@@ -85,7 +85,8 @@ class Classification(unittest.TestCase):
     @patch("publish_governance.pages", return_value=[])
     @patch("classify_pr.reconcile", side_effect=OSError)
     def test_label_failure_blocks_proof(self, reconcile, pages, api, review, publish):
-        self.assertFalse(publisher.evaluate("repo", PR, {}, APP, "proof", True))
+        pages.return_value = [run("lint", 1)]
+        self.assertFalse(publisher.evaluate("repo", PR, {"lint": 1}, APP, "proof", True))
         checks = {call.args[2]: call.args[3] for call in publish.call_args_list}
         self.assertEqual(checks, {CHECKS[0]: True, CHECKS[1]: True, "governance/labels": False})
         self.assertTrue(publisher.label_failure("repo", PR, False))

@@ -106,15 +106,19 @@ def main():
     projects = targets(pilot, rollout)
     if rollout:
         reconcile(projects[pilot], app, profiles[pilot], False)
-    verified = 0
+    verified = unmapped = 0
     for key, project in projects.items():
+        if key not in profiles and "*" not in profiles:
+            unmapped += 1
+            continue
         try:
             reconcile(project, app, bindings_for(profiles, key), apply)
             verified += 1
         except ERRORS:
             continue
     ensure(projects.keys() == targets(pilot, rollout).keys())
-    print(json.dumps({"verified": verified, "total": len(projects)}))
+    print(json.dumps({"verified": verified, "total": len(projects), "unmapped": unmapped,
+                      "unverified": len(projects) - verified - unmapped}))
     return int(verified != len(projects))
 
 

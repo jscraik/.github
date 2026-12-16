@@ -13,6 +13,8 @@ from sync_labels import OWNER, eligible
 
 RABBIT = "coderabbitai[bot]"
 CODEX = "chatgpt-codex-connector[bot]"
+CIRCLECI = "circleci-app[bot]"
+CIRCLECI_ID = 127350680
 ERRORS = (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError, IndexError, AttributeError)
 
 
@@ -66,6 +68,8 @@ def validate(bindings, app):
     if not isinstance(bindings, dict) or not bindings:
         raise ValueError("No CI sources")
     for name, source in bindings.items():
+        if source == CIRCLECI and name.startswith("ci/circleci: ") and name.partition(": ")[2].strip():
+            continue
         if not name.strip() or name in CHECKS or type(source) is not int or source < 1 or source == app:
             raise ValueError("Invalid check binding")
 
@@ -115,6 +119,42 @@ def successful(runs, name, app, head):
     matches = [r for r in runs if r["name"] == name and r["app"]["id"] == app]
     return (len(matches) == 1 and matches[0]["head_sha"] == head
             and matches[0]["status"] == "completed" and matches[0]["conclusion"] == "success")
+
+
+def circleci_success(repo, head, required):
+    # GitHub returns individual commit statuses newest first. A new pending
+    # result or a different publisher must supersede an older success.
+    token = os.environ.get("STATUS_READ_TOKEN")
+    if not token:
+        return False
+    path = f"{repo}/commits/{head}/statuses?per_page=100"
+    response = subprocess.run(
+        ["gh", "api", "--hostname", "github.com", "--paginate", "--slurp", path],
+        env=dict(os.environ, GH_TOKEN=token), capture_output=True, text=True,
+        timeout=45, check=True)
+    batches = json.loads(response.stdout)
+    if not isinstance(batches, list) or not all(isinstance(batch, list) for batch in batches):
+        return False
+    latest = {}
+    for batch in batches:
+        for row in batch:
+            latest.setdefault(row["context"].casefold(), row)
+    for name in required:
+        row = latest.get(name.casefold(), {})
+        actor = row.get("creator") or {}
+        if (row.get("context") != name or row.get("state") != "success"
+                or actor.get("type") != "Bot" or actor.get("login") != CIRCLECI
+                or actor.get("id") != CIRCLECI_ID):
+            return False
+    return True
+
+
+def ci_success(repo, head, bindings, runs):
+    statuses = [name for name, source in bindings.items() if source == CIRCLECI]
+    if not all(successful(runs, name, source, head)
+               for name, source in bindings.items() if source != CIRCLECI):
+        return False
+    return bool(bindings) and (not statuses or circleci_success(repo, head, statuses))
 
 
 def rabbit_failure(runs, comments, head):
@@ -208,7 +248,10 @@ def evaluate(repo, pull, bindings, app, identity, trusted):
     head, number = pull["head"]["sha"], pull["number"]
     runs = pages(f"{repo}/commits/{head}/check-runs?filter=latest", "check_runs")
     reason = "The PR head is external or shared by multiple pull requests."
-    ci = trusted and all(successful(runs, key, source, head) for key, source in bindings.items())
+    try:
+        ci = trusted and ci_success(repo, head, bindings, runs)
+    except ERRORS:
+        ci = False
     ci_reason = "One or more required CI checks lack a trusted success on this commit." if trusted else reason
     try:
         if trusted:
@@ -252,6 +295,18 @@ def inspect_project(project, bindings, app):
             yield False
 
 
+def revoke_unmapped(project, app):
+    """Withdraw a previously published CI pass if its profile disappears."""
+    repo = f"repos/{OWNER}/{project['name']}"
+    heads = {pr["head"]["sha"] for pr in pages(f"{repo}/pulls?state=open")
+             if pr["base"]["ref"] == project["default_branch"]}
+    for head in heads:
+        runs = pages(f"{repo}/commits/{head}/check-runs?filter=latest", "check_runs")
+        if any(r["name"] == CHECKS[0] and r["app"]["id"] == app for r in runs):
+            publish(repo, head, CHECKS[0], False, app, runs, "unmapped",
+                    "Required CI profile is missing.")
+
+
 def bindings_for(profiles, key):
     if key in profiles:
         return profiles[key]
@@ -264,9 +319,16 @@ def main():
     if projects[pilot]["private"] is not True:
         raise ValueError("Pilot must be private")
     targets = projects if os.environ.get("ROLLOUT") == "enabled" else {pilot: projects[pilot]}
-    results, errors = [], 0
+    if pilot not in profiles:
+        revoke_unmapped(projects[pilot], app)
+        raise ValueError("Missing pilot profile")
+    results, errors, unmapped = [], 0, 0
     for key, project in targets.items():
         try:
+            if key not in profiles and "*" not in profiles:
+                unmapped += 1
+                revoke_unmapped(project, app)
+                continue
             results.extend(inspect_project(project, bindings_for(profiles, key), app))
         except ERRORS:
             errors += 1
@@ -275,7 +337,8 @@ def main():
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             print("proofs=" + json.dumps(proofs), file=output)
-    print(json.dumps(dict(projects=len(targets), errors=errors, verified=len(proofs), prs=len(results))))
+    print(json.dumps(dict(projects=len(targets), unmapped=unmapped, errors=errors,
+                          verified=len(proofs), prs=len(results))))
     return int(bool(errors))
 
 
