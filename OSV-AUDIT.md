@@ -181,3 +181,14 @@ The OSV external ID binds the lowercase repository, PR number, parent
 branch, parent SHA and head SHA using a SHA-256 digest of the compact JSON
 array. Recheck the earliest advisory expiry and current revisions before
 merge. Scheduled refresh has latency and GitHub does not expire a green check.
+
+### Audit limits
+
+The Linux job reserves five minutes of its 30-minute timeout for cleanup.
+Each repository gets at most six minutes and six candidate attempts, oldest
+PR first. More than 100 open PRs blocks that repository. Each isolated worker
+gets 150 seconds. The declaration can use up to 64 KiB and the 16 supported
+lockfiles together can use up to 8 MiB and 5,000 package identities, including
+local entries counted per lockfile. An incomplete candidate gets no proof.
+The publisher checks completed proofs even if another repository times out.
+Review oversized inventories before increasing these limits.

@@ -28,7 +28,7 @@ def api(path, payload=None, method="POST"):
     return json.loads(result.stdout)
 
 
-def pages(path, key=None):
+def pages(path, key=None, *, limit=None):
     result = []
     sep = "&" if "?" in path else "?"
     for number in range(1, 101):
@@ -37,6 +37,8 @@ def pages(path, key=None):
         if not isinstance(rows, list):
             raise ValueError("Invalid page")
         result.extend(rows)
+        if limit is not None and len(result) > limit:
+            raise ValueError('Inventory exceeds audit budget')
         if len(rows) < 100:
             if key and len(result) != data["total_count"]:
                 raise ValueError("Partial results")
@@ -308,7 +310,8 @@ def inspect_project(project, bindings, app):
         layered = stack_evidence.required(project, pull, pulls)
         if pull["draft"]:
             if layered:
-                invalidate(repo, head, app, "Draft requires fresh stack evidence.")
+                if not withdraw(repo, head, app, "Draft requires fresh stack evidence."):
+                    yield False
             continue
         trusted = heads.count(head) == 1 and (pull["head"]["repo"] or {}).get("id") == project["id"]
         identity = identity_for(project, pull, app, bindings)
@@ -320,15 +323,26 @@ def inspect_project(project, bindings, app):
             yield identity if ok else None
         except ERRORS:
             if layered:
-                invalidate(repo, head, app, "Stack verification unavailable.")
+                withdraw(repo, head, app, "Stack verification unavailable.")
             yield False
+
+
+def withdraw(repo, head, app, reason):
+    try:
+        invalidate(repo, head, app, reason)
+        return True
+    except ERRORS:
+        print(f"Check withdrawal failed for {head}", file=sys.stderr)
+        return False
 
 
 def revoke_unmapped(project, app):
     """Withdraw a previously published CI pass if its profile disappears."""
     repo = f"repos/{target_owner()}/{project['name']}"
-    for head in {pr["head"]["sha"] for pr in pages(f"{repo}/pulls?state=open")}:
-        invalidate(repo, head, app, "Required CI profile is missing.")
+    heads = {pr["head"]["sha"] for pr in pages(f"{repo}/pulls?state=open")}
+    failures = [h for h in heads if not withdraw(repo, h, app, "Required CI profile is missing.")]
+    if failures:
+        raise ValueError("Incomplete check withdrawal")
 
 
 def invalidate(repo, head, app, reason):

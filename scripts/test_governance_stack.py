@@ -104,6 +104,92 @@ class Stack(unittest.TestCase):
             withdraw.assert_called_once()
             self.assertEqual(evaluate.call_args.kwargs["stack"], (PROJECT, {}))
 
+    def test_failed_withdrawal_does_not_skip_next_pr(self):
+        for draft in (True, False):
+            with self.subTest(draft=draft):
+                self.lower["draft"] = draft
+                outcomes = [True] if draft else [ValueError("ambiguous"), True]
+                with patch.object(pub, "pages", return_value=self.pulls), patch.object(
+                        pub, "invalidate", side_effect=ValueError("withdrawal failed")), patch.object(
+                        pub, "evaluate", side_effect=outcomes) as evaluate, patch.object(
+                        pub, "confirmed", return_value=True):
+                    results = list(pub.inspect_project(PROJECT, {"test": 1}, APP))
+                self.assertIs(results[0], False)
+                self.assertTrue(results[1])
+                self.assertEqual(evaluate.call_args.args[1], self.upper)
+
+    def test_candidate_limits_precede_online_work(self):
+        from types import SimpleNamespace
+        lock = SimpleNamespace(packages=range(stack_audit.MAX_PACKAGES + 1), local=[])
+        with patch.object(stack_audit, "git", return_value=b"1") as size, patch.object(
+                stack_audit, "declared_locks", return_value=["a", "b"]) as names, patch.object(
+                stack_audit, "read_lock", return_value=lock) as read:
+            with self.assertRaises(ValueError):
+                stack_audit.limited_locks(None, "head")
+            read.reset_mock()
+            size.side_effect = [b"1", stack_audit.MAX_BYTES, 1]
+            with self.assertRaises(ValueError):
+                stack_audit.limited_locks(None, "head")
+            size.side_effect = None
+            names.return_value = ["lock"] * (stack_audit.MAX_LOCKS + 1)
+            with self.assertRaises(ValueError):
+                stack_audit.limited_locks(None, "head")
+            read.assert_not_called()
+
+    def test_timeout_stops_worker_and_keeps_previous_proof(self):
+        import subprocess
+        with patch.object(pub, "pages", return_value=self.pulls), patch.object(
+                pub, "api", return_value=self.lower), patch.object(
+                stack_audit.subprocess, "Popen") as spawn, patch.object(os, "killpg") as stop:
+            child = spawn.return_value
+            child.pid = 123
+            child.wait.side_effect = [subprocess.TimeoutExpired("worker", 1), -9]
+            child.poll.return_value = None
+            with self.assertRaises(subprocess.TimeoutExpired):
+                stack_audit.audit(PROJECT, self.lower, Path("."))
+            stop.assert_called_once_with(123, stack_audit.signal.SIGKILL)
+            self.assertTrue(spawn.call_args.kwargs["start_new_session"])
+            proofs = {}
+            with patch.object(stack_audit, "audit", side_effect=[self.expiry, ValueError("blocked")]):
+                stack_audit.collect(PROJECT, proofs)
+            self.assertEqual(proofs, {gate.binding(PROJECT, self.lower): self.expiry})
+
+    def test_inventory_and_attempt_limits(self):
+        with patch.object(pub, "api", return_value=self.pulls):
+            with self.assertRaises(ValueError):
+                pub.pages("pulls", limit=1)
+        with patch.object(stack_audit, "MAX_CANDIDATES", 1), patch.object(
+                pub, "pages", return_value=self.pulls[::-1]), patch.object(
+                stack_audit, "audit", side_effect=ValueError("blocked")) as audit:
+            stack_audit.collect(PROJECT, {})
+            audit.assert_called_once()
+            self.assertEqual(audit.call_args.args[1], self.lower)
+
+    def test_repo_and_total_deadlines_keep_completed_output(self):
+        import json
+        import tempfile
+        projects = {"1": dict(PROJECT, private=True), "2": PROJECT, "3": PROJECT, "4": PROJECT}
+
+        def collect(project, proofs):
+            if project["private"]:
+                return
+            if not proofs:
+                proofs["first"] = self.expiry
+                raise stack_audit.BudgetExpired
+            proofs["second"] = self.expiry
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "out"
+            with patch.dict(os.environ, GITHUB_OUTPUT=str(path), ROLLOUT="enabled"), patch.object(
+                    pub, "contract", return_value=("1", APP, projects)), patch.object(
+                    pub, "inventory", return_value=projects), patch.object(
+                    stack_audit, "collect", side_effect=collect) as call, patch.object(
+                    stack_audit.time, "monotonic", side_effect=[0, 0, 10, 20, stack_audit.JOB_SECONDS]):
+                stack_audit.main()
+            self.assertEqual(call.call_count, 3)
+            self.assertEqual(json.loads(path.read_text().removeprefix("verified=")),
+                             {"first": self.expiry, "second": self.expiry})
+
     def test_read_only_job_before_publisher(self):
         for name in ("governance", "governance-owner"):
             source = (Path(__file__).resolve().parents[1]/".github/workflows"/f"{name}.yml").read_text()
