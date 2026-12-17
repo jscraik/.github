@@ -162,3 +162,22 @@ sources and timestamps, lockfile and report hashes, package counts and findings.
 Use `verify` with the same candidate to recheck stored evidence. Reject a
 missing, incomplete or expired receipt. Rerun preparation to refresh expired
 advisories. Keep independent review and release checks separate.
+
+## Stacked pull requests
+
+The scheduled publisher checks enrolled public stacks from the default
+branch to each child. Dots requires this on every PR. After restacking,
+push updated layers in order. Refresh body evidence and wait for the next
+governance run. Missing, draft, ambiguous or disconnected parents block
+the child. Private stacks stay blocked pending a private runner.
+
+Use governance.py with --plan --app-id ID and repeat --stack-base for
+each parent branch. Include main for Dots. Review this additive plan and
+verify the effective rules require governance/ci and governance/osv from
+the selected App. Keep existing review, CI and release checks. Retire
+obsolete targets after the stack closes. Rendering changes no live rules.
+
+The OSV external ID binds the lowercase repository, PR number, parent
+branch, parent SHA and head SHA using a SHA-256 digest of the compact JSON
+array. Recheck the earliest advisory expiry and current revisions before
+merge. Scheduled refresh has latency and GitHub does not expire a green check.

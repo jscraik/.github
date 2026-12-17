@@ -16,8 +16,40 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  stack-audit:
     if: github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' && (inputs.owner == 'brAInwav-io' || inputs.owner == 'DNColleges-Curriculum') && (inputs.mode == 'publish' || inputs.mode == 'apply')
+    outputs:
+      verified: ${{ steps.audit.outputs.verified }}
+    environment: governance-${{ inputs.owner }}-publisher
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        id: publisher
+        with:
+          client-id: ${{ secrets.ORG_CLIENT_ID }}
+          private-key: ${{ secrets.ORG_PRIVATE_KEY }}
+          owner: ${{ inputs.owner }}
+          permission-checks: read
+          permission-pull-requests: read
+          permission-contents: read
+      - id: audit
+        run: python3 -B scripts/stack_audit.py
+        env:
+          GOVERNANCE_OWNER: ${{ inputs.owner }}
+          GOVERNANCE_REPOSITORY_IDS: ${{ secrets.ORG_REPOSITORY_IDS }}
+          APP_ID: ${{ secrets.ORG_APP_ID }}
+          PILOT_ID: ${{ secrets.ORG_PILOT_ID }}
+          CI_PROFILES: ${{ secrets.ORG_CI_PROFILES }}
+          ROLLOUT: ${{ inputs.rollout }}
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+
+  publish:
+    needs: stack-audit
+    if: always() && !cancelled() && github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' && (inputs.owner == 'brAInwav-io' || inputs.owner == 'DNColleges-Curriculum') && (inputs.mode == 'publish' || inputs.mode == 'apply')
     outputs:
       proofs: ${{ steps.audit.outputs.proofs }}
     environment: governance-${{ inputs.owner }}-publisher
@@ -71,6 +103,7 @@ jobs:
           PILOT_ID: ${{ secrets.ORG_PILOT_ID }}
           CI_PROFILES: ${{ secrets.ORG_CI_PROFILES }}
           ROLLOUT: ${{ inputs.rollout }}
+          STACK_OSV_PROOFS: ${{ needs.stack-audit.result == 'success' && needs.stack-audit.outputs.verified || '{}' }}
           LABEL_SYNC_TOKEN: ${{ secrets.ORG_LABEL_SYNC_TOKEN }}
           STATUS_READ_TOKEN: ${{ steps.statuses.outputs.token }}
           GH_TOKEN: ${{ steps.publisher.outputs.token }}
