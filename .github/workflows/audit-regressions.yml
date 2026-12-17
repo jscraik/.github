@@ -1,0 +1,25 @@
+name: Audit receipt regressions
+
+on:
+  pull_request:
+    paths:
+      - OSV-AUDIT.md
+      - .github/workflows/dependency-audit.yml
+      - .github/workflows/audit-regressions.yml
+      - scripts/osv_*.py
+      - scripts/test_osv_audit.py
+
+permissions:
+  contents: read
+
+jobs:
+  receipts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Test receipt and lockfile fixtures
+        run: python3 -B -m unittest discover -s scripts -p test_osv_audit.py -v

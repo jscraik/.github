@@ -3,6 +3,7 @@
 Read [Contributing](CONTRIBUTING.md) and the [shared PR template](.github/PULL_REQUEST_TEMPLATE.md).
 For template changes, read [PR Shepherd](PR-SHEPHERD.md). For help or private
 reports, follow [Support](SUPPORT.md) and [Security](SECURITY.md).
+For dependency audit changes, follow the [shared OSV audit contract](OSV-AUDIT.md).
 
 Use a dedicated branch. Before changing another repository, read its instructions
 and template. Preserve its licence, review requirements and command owners.
