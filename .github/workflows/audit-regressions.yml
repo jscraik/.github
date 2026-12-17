@@ -8,6 +8,13 @@ on:
       - .github/workflows/audit-regressions.yml
       - scripts/osv_*.py
       - scripts/test_osv_audit.py
+      - .github/workflows/governance.yml
+      - .github/workflows/governance-owner.yml
+      - .github/workflows/stack-merge.yml
+      - scripts/governance.py
+      - scripts/stack_*.py
+      - scripts/publish_governance.py
+      - scripts/test_governance_stack.py
 
 permissions:
   contents: read
@@ -23,3 +30,5 @@ jobs:
           persist-credentials: false
       - name: Test receipt and lockfile fixtures
         run: python3 -B -m unittest discover -s scripts -p test_osv_audit.py -v
+      - name: Test stack audit budgets and check withdrawals
+        run: python3 -B -m unittest discover -s scripts -p test_governance_stack.py -v

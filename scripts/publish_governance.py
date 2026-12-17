@@ -8,6 +8,7 @@ import sys
 from datetime import datetime, timedelta
 
 import classify_pr
+import stack_evidence
 from governance import CHECKS
 from sync_labels import COMPANY, eligible, enrollment, require_coverage, target_owner
 
@@ -27,7 +28,7 @@ def api(path, payload=None, method="POST"):
     return json.loads(result.stdout)
 
 
-def pages(path, key=None):
+def pages(path, key=None, *, limit=None):
     result = []
     sep = "&" if "?" in path else "?"
     for number in range(1, 101):
@@ -36,6 +37,8 @@ def pages(path, key=None):
         if not isinstance(rows, list):
             raise ValueError("Invalid page")
         result.extend(rows)
+        if limit is not None and len(result) > limit:
+            raise ValueError('Inventory exceeds audit budget')
         if len(rows) < 100:
             if key and len(result) != data["total_count"]:
                 raise ValueError("Partial results")
@@ -79,7 +82,7 @@ def validate(bindings, app):
     for name, source in bindings.items():
         if source == CIRCLECI and name.startswith("ci/circleci: ") and name.partition(": ")[2].strip():
             continue
-        if not name.strip() or name in CHECKS or type(source) is not int or source < 1 or source == app:
+        if not name.strip() or name == 'governance/osv' or name in CHECKS or type(source) is not int or source < 1 or source == app:
             raise ValueError("Invalid check binding")
 
 
@@ -253,7 +256,7 @@ def label_failure(repo, pull, trusted):
         return "Cannot verify PR labels. Check label sync and Issues write access."
 
 
-def evaluate(repo, pull, bindings, app, identity, trusted):
+def evaluate(repo, pull, bindings, app, identity, trusted, *, stack=None):
     head, number = pull["head"]["sha"], pull["number"]
     runs = pages(f"{repo}/commits/{head}/check-runs?filter=latest", "check_runs")
     reason = "The PR head is external or shared by multiple pull requests."
@@ -273,6 +276,17 @@ def evaluate(repo, pull, bindings, app, identity, trusted):
         raise ValueError("PR retargeted")
     if live["state"] != "open" or live["head"]["sha"] != head or live["base"]["sha"] != pull["base"]["sha"]:
         raise ValueError("PR changed")
+    if stack is not None:
+        project, proofs = stack
+        current = pages(f"{repo}/pulls?state=open")
+        matches = [p for p in current if p["number"] == number]
+        proof = None
+        if trusted and len(matches) == 1 and stack_evidence.binding(project, matches[0]) == stack_evidence.binding(project, live):
+            proof = stack_evidence.proof(project, live, current, proofs)
+        publish(repo, head, "governance/osv", bool(proof), app, runs, proof or "invalid",
+                "Verified" if proof else "Restack on the live parent and refresh OSV evidence.")
+        if not proof:
+            ci, ci_reason = False, "Missing current stack OSV evidence."
     publish(repo, head, CHECKS[0], ci, app, runs, identity, "Verified" if ci else ci_reason)
     labels = label_failure(repo, live, trusted) if pull["title"] == live["title"] else "PR title changed."
     publish(repo, head, CHECKS[2], not labels, app, runs, identity, labels or "Verified")
@@ -288,32 +302,54 @@ def confirmed(repo, head, app, identity):
 
 def inspect_project(project, bindings, app):
     repo = f"repos/{target_owner()}/{project['name']}"
-    pulls = [p for p in pages(f"{repo}/pulls?state=open")
-             if p["base"]["ref"] == project["default_branch"] and not p["draft"]]
+    pulls = pages(f"{repo}/pulls?state=open")
     heads = [p["head"]["sha"] for p in pulls]
+    proofs = json.loads(os.environ.get("STACK_OSV_PROOFS") or "{}")
     for pull in pulls:
         head = pull["head"]["sha"]
+        layered = stack_evidence.required(project, pull, pulls)
+        if pull["draft"]:
+            if layered:
+                if not withdraw(repo, head, app, "Draft requires fresh stack evidence."):
+                    yield False
+            continue
         trusted = heads.count(head) == 1 and (pull["head"]["repo"] or {}).get("id") == project["id"]
         identity = identity_for(project, pull, app, bindings)
         try:
-            ok = evaluate(repo, pull, bindings, app, identity, trusted)
+            options = {"stack": (project, proofs)} if layered else {}
+            ok = evaluate(repo, pull, bindings, app, identity, trusted, **options)
             if ok and not confirmed(repo, head, app, identity):
                 raise ValueError("Check readback failed")
             yield identity if ok else None
         except ERRORS:
+            if layered:
+                withdraw(repo, head, app, "Stack verification unavailable.")
             yield False
+
+
+def withdraw(repo, head, app, reason):
+    try:
+        invalidate(repo, head, app, reason)
+        return True
+    except ERRORS:
+        print(f"Check withdrawal failed for {head}", file=sys.stderr)
+        return False
 
 
 def revoke_unmapped(project, app):
     """Withdraw a previously published CI pass if its profile disappears."""
     repo = f"repos/{target_owner()}/{project['name']}"
-    heads = {pr["head"]["sha"] for pr in pages(f"{repo}/pulls?state=open")
-             if pr["base"]["ref"] == project["default_branch"]}
-    for head in heads:
-        runs = pages(f"{repo}/commits/{head}/check-runs?filter=latest", "check_runs")
-        if any(r["name"] == CHECKS[0] and r["app"]["id"] == app for r in runs):
-            publish(repo, head, CHECKS[0], False, app, runs, "unmapped",
-                    "Required CI profile is missing.")
+    heads = {pr["head"]["sha"] for pr in pages(f"{repo}/pulls?state=open")}
+    failures = [h for h in heads if not withdraw(repo, h, app, "Required CI profile is missing.")]
+    if failures:
+        raise ValueError("Incomplete check withdrawal")
+
+
+def invalidate(repo, head, app, reason):
+    runs = pages(f"{repo}/commits/{head}/check-runs?filter=latest", "check_runs")
+    for name in (CHECKS[0], "governance/osv"):
+        if any(r["name"] == name and r["app"]["id"] == app for r in runs):
+            publish(repo, head, name, False, app, runs, "unmapped", reason)
 
 
 def bindings_for(profiles, key):

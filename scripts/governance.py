@@ -52,6 +52,34 @@ def baseline(app):
             "bypass_actors": [], "rules": rules}
 
 
+def stack_plan(app, branches):
+    """Additional exact targets only. Keep the default ruleset unchanged."""
+    plan = baseline(app)
+    if not branches:
+        raise ValueError("Specify a stack base")
+    for branch in branches:
+        subprocess.run(["git", "check-ref-format", "refs/heads/" + branch], check=True)
+        if any(c in branch for c in "{}!,"):
+            raise ValueError("Expected a literal target")
+    plan["conditions"]["ref_name"]["include"] = ["refs/heads/" + b for b in sorted(set(branches))]
+    plan["name"] = "Stack audit"
+    status = plan["rules"][-1]
+    status["parameters"]["required_status_checks"] = [
+        {"context": name, "integration_id": app} for name in ("governance/ci", "governance/osv")]
+    plan["rules"] = [plan["rules"][-2], status]
+    return plan
+
+
+def stack_rules(app, branches, merger):
+    if type(merger) is not int or merger <= 0 or merger == app:
+        raise ValueError("A distinct merge App is required")
+    checks = stack_plan(app, branches)
+    guard = dict(checks, name="Stack merge authority", rules=[{"type": "update"}],
+                 bypass_actors=[{"actor_type": "Integration", "actor_id": merger,
+                                 "bypass_mode": "pull_request"}])
+    return {"authority": guard, "checks": checks}
+
+
 def classic_controls(rule):
     if not rule:
         return set()
@@ -169,6 +197,10 @@ def report(active_repos, app, details):
 
 
 def execute(args):
+    if getattr(args, "stack_base", None):
+        if not args.plan:
+            raise ValueError("Stack plans are read only")
+        return stack_rules(args.app_id, args.stack_base, args.merge_app_id)
     if args.plan:
         return baseline(args.app_id)
     if args.app_id is not None and args.app_id <= 0:
@@ -183,6 +215,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app-id", type=int, help="Trusted check publisher's GitHub App ID")
     parser.add_argument("--plan", action="store_true", help="Print proposed ruleset without writing")
+    parser.add_argument("--merge-app-id", type=int, help="Separate PR-only merger for stack plans")
+    parser.add_argument("--stack-base", action="append", help="Literal stack target for --plan")
     parser.add_argument("--details", action="store_true", help="Include private results locally")
     try:
         result = execute(parser.parse_args())

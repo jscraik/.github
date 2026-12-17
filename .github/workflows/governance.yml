@@ -25,8 +25,34 @@ env:
   ROLLOUT: ${{ vars.GOVERNANCE_ROLLOUT }}
 
 jobs:
-  publish:
+  stack-audit:
     if: github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' && inputs.mode != 'verify' && vars.GOVERNANCE_APP_ID != ''
+    outputs:
+      verified: ${{ steps.audit.outputs.verified }}
+    environment: governance-publisher
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        id: publisher
+        with:
+          client-id: ${{ vars.GOVERNANCE_CLIENT_ID }}
+          private-key: ${{ secrets.GOVERNANCE_PRIVATE_KEY }}
+          owner: jscraik
+          permission-checks: read
+          permission-pull-requests: read
+          permission-contents: read
+      - id: audit
+        run: python3 -B scripts/stack_audit.py
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+
+  publish:
+    needs: stack-audit
+    if: always() && !cancelled() && github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' && inputs.mode != 'verify' && vars.GOVERNANCE_APP_ID != ''
     outputs:
       proofs: ${{ steps.audit.outputs.proofs }}
     environment: governance-publisher
@@ -67,6 +93,7 @@ jobs:
       - id: audit
         run: PYTHONPATH="$RUNNER_TEMP/label-deps" python3 -B scripts/publish_governance.py
         env:
+          STACK_OSV_PROOFS: ${{ needs.stack-audit.result == 'success' && needs.stack-audit.outputs.verified || '{}' }}
           LABEL_SYNC_TOKEN: ${{ secrets.LABEL_SYNC_TOKEN }}
           STATUS_READ_TOKEN: ${{ steps.statuses.outputs.token }}
           GH_TOKEN: ${{ steps.publisher.outputs.token }}
