@@ -138,9 +138,31 @@ class RegistryTests(unittest.TestCase):
 
     def candidate(self, version=3, **changes) -> Target:
         packages = {"node_modules/alias": self.entry | changes}
-        contents = json.dumps({"lockfileVersion": version, "packages": packages}).encode()
+        data = {"lockfileVersion": version, "packages": packages}
+        if version == 2:
+            data["dependencies"] = {"alias": packages["node_modules/alias"] | {"version": "npm:@scope/widget@1.0.0"}}
+        contents = json.dumps(data).encode()
         lock = Lock("package-lock.json", "npm", contents, frozenset(npm_inventory(contents)), frozenset())
         return Target("a" * 40, "a" * 40, (lock,))
+
+    def test_v2_matches_nested_artifacts_before_deduplication(self) -> None:
+        legacy = {"version": "1.0.0", "resolved": self.url, "integrity": INTEGRITY}
+        data = {"lockfileVersion": 2, "packages": {"": {}, "node_modules/alias": self.entry,
+                "node_modules/alias/node_modules/@scope/widget": self.entry},
+                "dependencies": {"alias": legacy | {"version": "npm:@scope/widget@1.0.0",
+                                                    "dependencies": {"@scope/widget": legacy}}}}
+        self.assertEqual(npm_inventory(json.dumps(data).encode()), {("@scope/widget", "1.0.0")})
+        for field in ("version", "resolved", "integrity"):
+            with self.subTest(field=field), patch.dict(legacy, {field: "different"}):
+                with self.assertRaisesRegex(ValueError, "legacy npm artifact mismatch"):
+                    npm_inventory(json.dumps(data).encode())
+        self.fetch.assert_not_called()
+
+    def test_v2_requires_matching_locations(self) -> None:
+        data = {"lockfileVersion": 2, "packages": {"node_modules/@scope/widget": self.entry}}
+        for deps in ({}, {"extra": self.entry}, {"@scope/widget": self.entry | {"dependencies": []}}):
+            with self.subTest(deps=deps), self.assertRaises(ValueError):
+                npm_inventory(json.dumps(data | {"dependencies": deps}).encode())
 
     def test_scoped_alias_checked_once_and_reused_offline(self) -> None:
         candidate = self.candidate()

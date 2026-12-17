@@ -18,6 +18,11 @@ integrity. During preparation the runner sends package names and versions
 to the public npm registry and checks each tarball URL and integrity value
 against the registry's version record. A failed lookup blocks preparation.
 
+For lockfile v2, the legacy `dependencies` tree must match `packages` at
+each installed path, including nested packages and aliases. Regenerate the
+lockfile if either view omits an entry or disagrees on the version, tarball
+URL or integrity. Lockfile v3 needs only the modern package inventory.
+
 Keep the prepared `npm-registry.json` with the trusted inputs outside the
 candidate checkout. Offline runs compare all locked artifacts with that
 file. Prepare again when the artifact inventory changes. Receipts covering

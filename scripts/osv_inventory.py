@@ -118,6 +118,32 @@ def npm_package(location: str, entry: dict[str, Any]) -> Package:
     return package(entry.get("name", name), entry["version"], "npm")
 
 
+def check_legacy_dependencies(entries: dict[str, Any], dependencies: Any) -> None:
+    """Match each npm 6 record to its physical install location before deduplication."""
+    remaining = set(entries) - {""}
+    pending = [("", dependencies)]
+    while pending:
+        prefix, children = pending.pop()
+        for name, value in object_value(children).items():
+            if not re.fullmatch(r"(?:@[\w.-]+/)?[\w~-][\w.~-]*", name):
+                raise ValueError("invalid legacy npm dependency name")
+            location = f"{prefix}node_modules/{name}"
+            if location not in remaining:
+                raise ValueError(f"unexpected legacy npm dependency at {location!r}")
+            remaining.remove(location)
+            legacy = object_value(value)
+            entry = entries[location]
+            actual, version = npm_package(location, entry)
+            expected = version if actual == name else f"npm:{actual}@{version}"
+            if (legacy.get("version") != expected or legacy.get("resolved") != entry["resolved"]
+                    or legacy.get("integrity") != entry["integrity"]):
+                raise ValueError(f"legacy npm artifact mismatch at {location!r}")
+            if "dependencies" in legacy:
+                pending.append((location + "/", legacy["dependencies"]))
+    if remaining:
+        raise ValueError("incomplete legacy npm dependency map")
+
+
 def npm_artifacts(contents: bytes) -> dict[Package, tuple[str, str]]:
     data = object_value(json.loads(contents))
     if data["lockfileVersion"] not in (2, 3):
@@ -134,6 +160,8 @@ def npm_artifacts(contents: bytes) -> dict[Package, tuple[str, str]]:
         artifact = (entry["resolved"], integrity)
         if artifacts.setdefault(key, artifact) != artifact:
             raise ValueError(f"conflicting npm artifacts for {key!r}")
+    if data["lockfileVersion"] == 2:
+        check_legacy_dependencies(entries, data.get("dependencies", {}))
     return artifacts
 
 
