@@ -74,23 +74,82 @@ def changes(wanted, current):
     return [name for name, fields in wanted.items() if current.get(name) != fields]
 
 
+COMPANY = "brAInwav-io"
+COLLEGE = "DNColleges-Curriculum"
+
+
+def target_owner():
+    value = os.environ.get("GOVERNANCE_OWNER", OWNER)
+    if value not in (OWNER, COMPANY, COLLEGE):
+        raise InventoryError("Unknown governance owner")
+    return value
+
+
+def enrollment():
+    raw = os.getenv("GOVERNANCE_REPOSITORY_IDS", "")
+    if target_owner() != COLLEGE:
+        if raw:
+            raise InventoryError("Unexpected enrollment")
+        return None
+    ids = raw.split(",")
+    if len(set(ids)) != len(ids) or any(not re.fullmatch("[1-9][0-9]*", key) for key in ids):
+        raise InventoryError("Invalid enrollment")
+    return set(ids)
+
+
+def repositories(get, paginate, *, page_size=False):
+    ids = enrollment()
+    if ids is None:
+        endpoint = ("user/repos?affiliation=owner&sort=full_name" if target_owner() == OWNER
+                    else f"orgs/{COMPANY}/repos?type=all&sort=full_name")
+        if page_size:
+            endpoint = endpoint.replace("&sort=", "&per_page=100&sort=")
+        visible = paginate(endpoint)
+        if target_owner() == COMPANY:
+            org = get(f"orgs/{COMPANY}")
+            private = sum(r["private"] is True for r in visible)
+            public = sum(r["private"] is False for r in visible)
+            if (len({r["id"] for r in visible}) != len(visible) or
+                    private + public != len(visible) or
+                    (public, private) != (org["public_repos"], org["owned_private_repos"])):
+                raise InventoryError("Incomplete organisation inventory")
+        return visible
+    result = []
+    for key in sorted(ids):
+        repo = get(f"repositories/{key}")
+        if str(repo["id"]) != key or not eligible(repo):
+            raise InventoryError("Enrolled repository unavailable")
+        result.append(repo)
+    return result
+
+
+def require_coverage(keys, private):
+    ids = enrollment()
+    if ids is not None and set(keys) != ids:
+        raise InventoryError("Incomplete enrollment")
+    minimum, private_minimum = (23, 9) if target_owner() == OWNER else (1, 1)
+    if len(keys) < minimum or private < private_minimum:
+        raise InventoryError("Below inventory floor")
+
+
 def eligible(repo):
-    if repo["owner"]["login"].lower() != OWNER:
+    if repo["owner"]["login"].lower() != target_owner().lower():
         raise InventoryError("The inventory includes a repository with a different owner")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", repo["name"]) or repo["name"] in (".", ".."):
         raise InventoryError("Invalid repository name in inventory")
     flags = [repo[key] for key in ("fork", "archived", "disabled")]
     if not all(isinstance(flag, bool) for flag in flags):
         raise InventoryError("Missing repository eligibility information")
-    return not any(flags)
+    ids = enrollment()
+    return not any(flags) and (ids is None or str(repo["id"]) in ids)
 
 
 def discover(minimum):
     if json.loads(github("api", "user"))["login"].lower() != OWNER:
         raise InventoryError("Token account does not match the expected owner")
-    repos = rows("user/repos?affiliation=owner&per_page=100&sort=full_name")
+    repos = repositories(lambda path: json.loads(github("api", path)), rows, page_size=True)
     active = [r for r in repos if eligible(r)]
-    targets = {r["id"]: f'{OWNER}/{r["name"]}' for r in active}
+    targets = {r["id"]: f'{target_owner()}/{r["name"]}' for r in active}
     private = sum(r["private"] for r in active)
     print(f"Owner verified. Visible {len(repos)}, active {len(active)}, private active {private}", flush=True)
     if len(targets) != len(active) or len(targets) != len(set(targets.values())):

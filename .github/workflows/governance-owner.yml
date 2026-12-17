@@ -1,0 +1,102 @@
+name: Run one organisation
+on:
+  workflow_call:
+    inputs:
+      owner:
+        type: string
+        required: true
+      mode:
+        type: string
+        required: true
+      rollout:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' && (inputs.owner == 'brAInwav-io' || inputs.owner == 'DNColleges-Curriculum') && (inputs.mode == 'publish' || inputs.mode == 'apply')
+    outputs:
+      proofs: ${{ steps.audit.outputs.proofs }}
+    environment: governance-${{ inputs.owner }}-publisher
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s scripts -p 'test_governance*.py'
+      - run: >-
+          python3 -m pip install --only-binary=:all:
+          --target "$RUNNER_TEMP/label-deps" PyYAML==6.0.3
+      - run: PYTHONPATH="$RUNNER_TEMP/label-deps" python3 -B -m unittest discover -s scripts -p 'test_pr_labels.py'
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        id: publisher
+        with:
+          client-id: ${{ secrets.ORG_CLIENT_ID }}
+          private-key: ${{ secrets.ORG_PRIVATE_KEY }}
+          owner: ${{ inputs.owner }}
+          permission-checks: write
+          permission-pull-requests: read
+          permission-contents: read
+      - id: providers
+        env:
+          GOVERNANCE_OWNER: ${{ inputs.owner }}
+          GOVERNANCE_REPOSITORY_IDS: ${{ secrets.ORG_REPOSITORY_IDS }}
+          APP_ID: ${{ secrets.ORG_APP_ID }}
+          PILOT_ID: ${{ secrets.ORG_PILOT_ID }}
+          CI_PROFILES: ${{ secrets.ORG_CI_PROFILES }}
+          ROLLOUT: ${{ inputs.rollout }}
+        working-directory: scripts
+        run: |
+          python3 -B -c 'from publish_governance import needs_status_token
+          print("statuses=" + str(needs_status_token()).lower())' >> "$GITHUB_OUTPUT"
+      - id: statuses
+        if: steps.providers.outputs.statuses == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          client-id: ${{ secrets.ORG_CLIENT_ID }}
+          private-key: ${{ secrets.ORG_PRIVATE_KEY }}
+          owner: ${{ inputs.owner }}
+          permission-statuses: read
+      - id: audit
+        run: PYTHONPATH="$RUNNER_TEMP/label-deps" python3 -B scripts/publish_governance.py
+        env:
+          GOVERNANCE_OWNER: ${{ inputs.owner }}
+          GOVERNANCE_REPOSITORY_IDS: ${{ secrets.ORG_REPOSITORY_IDS }}
+          APP_ID: ${{ secrets.ORG_APP_ID }}
+          PILOT_ID: ${{ secrets.ORG_PILOT_ID }}
+          CI_PROFILES: ${{ secrets.ORG_CI_PROFILES }}
+          ROLLOUT: ${{ inputs.rollout }}
+          LABEL_SYNC_TOKEN: ${{ secrets.ORG_LABEL_SYNC_TOKEN }}
+          STATUS_READ_TOKEN: ${{ steps.statuses.outputs.token }}
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+
+  rules:
+    needs: publish
+    if: >-
+      !cancelled() && (inputs.mode == 'verify' || needs.publish.result == 'success') &&
+      github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' && (inputs.owner == 'brAInwav-io' || inputs.owner == 'DNColleges-Curriculum') &&
+      (inputs.mode == 'verify' || inputs.mode == 'apply')
+    environment: governance-${{ inputs.owner }}-admin
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s scripts -p 'test_governance*.py'
+      - run: python3 -B scripts/reconcile_governance.py
+        env:
+          GOVERNANCE_OWNER: ${{ inputs.owner }}
+          GOVERNANCE_REPOSITORY_IDS: ${{ secrets.ORG_REPOSITORY_IDS }}
+          APP_ID: ${{ secrets.ORG_APP_ID }}
+          PILOT_ID: ${{ secrets.ORG_PILOT_ID }}
+          CI_PROFILES: ${{ secrets.ORG_CI_PROFILES }}
+          ROLLOUT: ${{ inputs.rollout }}
+          PROOFS: ${{ needs.publish.outputs.proofs }}
+          MODE: ${{ inputs.mode || 'apply' }}
+          GH_TOKEN: ${{ secrets.ORG_ADMIN_TOKEN }}
