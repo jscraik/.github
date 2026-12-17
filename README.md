@@ -125,6 +125,20 @@ Map repository IDs to trusted check names and numeric publisher IDs, for
 example `{"123":{"tests":15368}}`. Use `"*"` only for a verified common
 profile. Unmapped projects need a profile before enforcement.
 
+For CircleCI commit statuses, grant the App **Commit statuses** read access
+and approve the installation update. Use the exact context and bot login,
+for example `{"123":{"ci/circleci: tests":"circleci-app[bot]"}}`.
+The publisher checks the latest status for the PR commit against the bot's
+numeric identity. A pending rerun, an unavailable status token or a different
+sender blocks that CI check. A mixed profile requires every source to pass.
+
+The publisher reports unmapped projects and withdraws any existing shared CI
+pass on open default-branch PRs when a profile disappears. The rules
+job still fails until every active project verifies. For a new project,
+confirm the real PR check names and issuers before adding its profile.
+Run the local audit with `--details` to identify missing protections.
+Keep this output private.
+
 1. Run **Shared branch governance** in `publish` mode. Check a non-draft
    same-repository PR. Require successful CI and clean Codex and CodeRabbit
    summaries for its head. Push again and verify the old evidence cannot pass.

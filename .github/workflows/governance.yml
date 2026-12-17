@@ -50,10 +50,25 @@ jobs:
           permission-checks: write
           permission-pull-requests: read
           permission-contents: read
+      - id: providers
+        working-directory: scripts
+        run: |
+          python3 -B -c 'from publish_governance import needs_status_token
+          print("statuses=" + str(needs_status_token()).lower())' >> "$GITHUB_OUTPUT"
+      - id: statuses
+        if: steps.providers.outputs.statuses == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          client-id: ${{ vars.GOVERNANCE_CLIENT_ID }}
+          private-key: ${{ secrets.GOVERNANCE_PRIVATE_KEY }}
+          owner: jscraik
+          permission-statuses: read
       - id: audit
         run: PYTHONPATH="$RUNNER_TEMP/label-deps" python3 -B scripts/publish_governance.py
         env:
           LABEL_SYNC_TOKEN: ${{ secrets.LABEL_SYNC_TOKEN }}
+          STATUS_READ_TOKEN: ${{ steps.statuses.outputs.token }}
           GH_TOKEN: ${{ steps.publisher.outputs.token }}
 
   rules:
