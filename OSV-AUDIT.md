@@ -18,6 +18,10 @@ integrity. During preparation the runner sends package names and versions
 to the public npm registry and checks each tarball URL and integrity value
 against the registry's version record. A failed lookup blocks preparation.
 
+Each declared lockfile must contain at least one supported registry package.
+An empty lockfile or one with only a local root blocks the audit before
+scanning. The error names the file. Receipt verification applies the same rule.
+
 For lockfile v2, the legacy `dependencies` tree must match `packages` at
 each installed path, including nested packages and aliases. Regenerate the
 lockfile if either view omits an entry or disagrees on the version, tarball

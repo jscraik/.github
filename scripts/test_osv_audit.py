@@ -7,7 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from osv_audit import database_url, evidence_row, identity, inventory, now, verify, write_json
+from osv_audit import audit_lock, database_url, evidence_row, identity, inventory, now, verify, write_json
 from osv_inventory import (
     Lock,
     Target,
@@ -68,6 +68,20 @@ class AuditEvidenceTests(unittest.TestCase):
             "advisory": {"npm": snapshot}, "scanned_at": now().isoformat(),
             "lockfiles": inventory(self.target, self.evidence),
         })
+
+    @patch("osv_audit.run_scanner")
+    def test_no_registry_packages_rejected_before_scan_and_on_replay(self, scanner) -> None:
+        for name, ecosystem in (("package-lock.json", "npm"), ("uv.lock", "PyPI")):
+            local = frozenset({("root", "1")}) if ecosystem == "PyPI" else frozenset()
+            lock = Lock(name, ecosystem, b"", frozenset(), local)
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, f"no registry packages.*{name}"):
+                    audit_lock(lock, self.evidence, self.evidence, self.evidence, 1)
+                self.assertFalse((self.evidence / "report-1.json").exists())
+                write_json(self.report, {"lockfile": name, "packages": [], "exit": 0})
+                with self.assertRaisesRegex(ValueError, f"no registry packages.*{name}"):
+                    evidence_row(lock, self.report)
+        scanner.assert_not_called()
 
     def test_complete_evidence_passes(self) -> None:
         verify(self.target, self.evidence)

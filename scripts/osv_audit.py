@@ -152,7 +152,13 @@ def package_row(row: Any, ecosystem: str) -> tuple[tuple[str, str], list[str]]:
     return package(record["name"], record["version"], ecosystem), ids
 
 
+def require_registry_packages(lock: Lock) -> None:
+    if not lock.packages:
+        raise ValueError(f"no registry packages to audit in {lock.name!r}")
+
+
 def report_inventory(lock: Lock, rows: list[Any], status: int) -> list[str]:
+    require_registry_packages(lock)
     parsed = [package_row(row, lock.ecosystem) for row in rows]
     observed = {key for key, _ in parsed} - lock.local
     if observed != lock.packages:
@@ -164,6 +170,7 @@ def report_inventory(lock: Lock, rows: list[Any], status: int) -> list[str]:
 
 
 def audit_lock(lock: Lock, inputs: Path, evidence: Path, scratch: Path, index: int) -> None:
+    require_registry_packages(lock)
     source = scratch / lock.name
     source.parent.mkdir(parents=True, exist_ok=True)
     source.write_bytes(lock.contents)
