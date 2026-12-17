@@ -8,7 +8,7 @@ from urllib.parse import quote
 from classify_pr import classified
 from governance import baseline
 from publish_governance import ERRORS, api, bindings_for, contract, identity_for, pages
-from sync_labels import OWNER, eligible
+from sync_labels import OWNER, eligible, repositories, require_coverage, target_owner
 
 
 def ensure(condition):
@@ -69,7 +69,7 @@ def proof(repo, project, app, bindings):
 
 
 def reconcile(project, app, bindings, apply):
-    repo = f"repos/{OWNER}/{project['name']}"
+    repo = f"repos/{target_owner()}/{project['name']}"
     desired = baseline(app)
     existing = pages(f"{repo}/rulesets?includes_parents=true")
     managed = [r for r in existing if r["name"] == desired["name"]]
@@ -81,6 +81,8 @@ def reconcile(project, app, bindings, apply):
         proof(repo, project, app, bindings)
         current = api(repo)
         ensure(current["id"] == project["id"] and current["default_branch"] == project["default_branch"])
+        if target_owner() != OWNER:
+            ensure(eligible(current) and current["name"] == project["name"])
         managed = [api(f"{repo}/rulesets", desired)]
     verify(repo, project, managed[0]["id"], desired)
 
@@ -91,10 +93,11 @@ def targets(pilot, rollout):
         project = api(f"repositories/{pilot}")
         ensure(eligible(project) and project["private"] is True and str(project["id"]) == pilot)
         return {pilot: project}
-    repos = pages("user/repos?affiliation=owner&sort=full_name")
+    repos = repositories(api, pages)
     active = [r for r in repos if eligible(r)]
     result = {str(r["id"]): r for r in active}
-    ensure(len(result) == len(active) >= 23 and sum(r["private"] for r in active) >= 9)
+    ensure(len(result) == len(active))
+    require_coverage(result, sum(r["private"] is True for r in active))
     ensure(result[pilot]["private"] is True)
     return result
 

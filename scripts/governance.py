@@ -6,17 +6,12 @@ import os
 import subprocess
 import sys
 
-from sync_labels import OWNER, eligible, github
+from sync_labels import OWNER, eligible, github, repositories, require_coverage, rows, target_owner
 
 CHECKS = ("governance/ci", "governance/review", "governance/labels")
 FLAGS = ("deletion", "non_fast_forward", "required_signatures", "required_linear_history")
-QUERY = """
-query($endCursor:String){
- viewer{login}
- user(login:"jscraik"){
-  repositories(first:30,after:$endCursor,ownerAffiliations:OWNER){
-   totalCount pageInfo{hasNextPage endCursor}
-   nodes{id name owner{login} isPrivate isFork isArchived isDisabled
+FIELDS = """
+    id name owner{login} isPrivate isFork isArchived isDisabled
     defaultBranchRef{name target{oid}
      branchProtectionRule{allowsForcePushes allowsDeletions requiresCommitSignatures
       requiresLinearHistory requiresApprovingReviews requiresConversationResolution
@@ -27,7 +22,14 @@ query($endCursor:String){
        requiredStatusChecks{context integrationId}}
      }}}
     }
-   }
+"""
+QUERY = """
+query($endCursor:String){
+ viewer{login}
+ user(login:"jscraik"){
+  repositories(first:30,after:$endCursor,ownerAffiliations:OWNER){
+   totalCount pageInfo{hasNextPage endCursor}
+   nodes{""" + FIELDS + """}
   }
  }
 }
@@ -89,7 +91,8 @@ def controls(branch, app):
 
 
 def active(repo):
-    return eligible({"name": repo["name"], "owner": repo["owner"], "fork": repo["isFork"],
+    return eligible({"id": repo.get("databaseId"), "name": repo["name"],
+                     "owner": repo["owner"], "fork": repo["isFork"],
                      "archived": repo["isArchived"], "disabled": repo["isDisabled"]})
 
 
@@ -123,9 +126,36 @@ def observation(repo, app):
 
 
 def audit(pages, app, details):
-    active_repos = inventory(pages)
+    return report(inventory(pages), app, details)
+
+
+def organization_projects():
+    def get(path):
+        return json.loads(github("api", path))
+
+    if get("user")["login"].lower() != OWNER:
+        raise ValueError("Unexpected actor")
+    projects = {}
+    query = "query($id:ID!){ node(id:$id){ ... on Repository {" + FIELDS + "} } }"
+    for repo in repositories(get, rows, page_size=True):
+        if not eligible(repo):
+            continue
+        key = str(repo["id"])
+        response = json.loads(github("api", "graphql", "-f", "query=" + query,
+                                     "-f", "id=" + repo["node_id"]))
+        node = response["data"]["node"]
+        if (response.get("errors") or key in projects or node["id"] != repo["node_id"]
+                or node["name"] != repo["name"] or type(node["isPrivate"]) is not bool
+                or not active(dict(node, databaseId=key))):
+            raise ValueError("Invalid organization inventory")
+        projects[key] = node
+    require_coverage(projects, sum(r["isPrivate"] for r in projects.values()))
+    return list(projects.values())
+
+
+def report(active_repos, app, details):
     private = sum(r["isPrivate"] for r in active_repos)
-    if private < 9 or len(active_repos) < 23:
+    if target_owner() == OWNER and (private < 9 or len(active_repos) < 23):
         raise ValueError("Below inventory floor")
     rows = [observation(r, app) for r in active_repos]
     missing = sum(bool(r["missing"]) for r in rows)
@@ -143,6 +173,8 @@ def execute(args):
         return baseline(args.app_id)
     if args.app_id is not None and args.app_id <= 0:
         raise ValueError("Invalid publisher")
+    if target_owner() != OWNER:
+        return report(organization_projects(), args.app_id, args.details and not os.getenv("GITHUB_ACTIONS"))
     raw = github("api", "graphql", "--paginate", "--slurp", "-f", "query=" + QUERY)
     return audit(json.loads(raw), args.app_id, args.details and not os.getenv("GITHUB_ACTIONS"))
 

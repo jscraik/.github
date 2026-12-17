@@ -1,0 +1,47 @@
+name: Organisation governance
+on:
+  schedule:
+    - cron: '11,26,41,56 * * * *'
+  workflow_dispatch:
+    inputs:
+      owner:
+        type: choice
+        options: [brAInwav-io, DNColleges-Curriculum]
+        required: true
+      mode:
+        type: choice
+        options: [publish, verify, apply]
+        required: true
+        default: publish
+
+permissions:
+  contents: read
+
+jobs:
+  brainwav:
+    if: >-
+      github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' &&
+      vars.BRAINWAV_GOVERNANCE == 'enabled' &&
+      (inputs.owner == 'brAInwav-io' || github.event_name == 'schedule')
+    concurrency:
+      group: governance-brainwav
+      cancel-in-progress: false
+    uses: ./.github/workflows/governance-owner.yml
+    with:
+      owner: brAInwav-io
+      mode: ${{ inputs.mode || (vars.BRAINWAV_ROLLOUT == 'enabled' && 'apply' || 'publish') }}
+      rollout: ${{ vars.BRAINWAV_ROLLOUT || 'pilot' }}
+
+  college:
+    if: >-
+      github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' &&
+      vars.COLLEGE_GOVERNANCE == 'enabled' &&
+      (inputs.owner == 'DNColleges-Curriculum' || github.event_name == 'schedule')
+    concurrency:
+      group: governance-college
+      cancel-in-progress: false
+    uses: ./.github/workflows/governance-owner.yml
+    with:
+      owner: DNColleges-Curriculum
+      mode: ${{ inputs.mode || (vars.COLLEGE_ROLLOUT == 'enabled' && 'apply' || 'publish') }}
+      rollout: ${{ vars.COLLEGE_ROLLOUT || 'pilot' }}

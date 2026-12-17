@@ -98,6 +98,10 @@ correcting access or drift. Successful changes persist across retries.
 
 ## Check default branch controls
 
+For company discovery and individually enrolled college projects, follow the
+[organisation governance guide](ORGANIZATION-GOVERNANCE.md). Each organisation
+has its own credentials, pilot and activation switches.
+
 Run `python3 -B scripts/governance.py` with the owner's authenticated GitHub CLI.
 Use `--details` only in a private terminal. GitHub Actions gets counts only.
 The checker reads active projects, including private projects and newly created

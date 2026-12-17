@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 import classify_pr
 from governance import CHECKS
-from sync_labels import OWNER, eligible
+from sync_labels import COMPANY, eligible, enrollment, require_coverage, target_owner
 
 RABBIT = "coderabbitai[bot]"
 CODEX = "chatgpt-codex-connector[bot]"
@@ -45,11 +45,12 @@ def pages(path, key=None):
 
 def inventory():
     repos = pages("installation/repositories", "repositories")
+    if target_owner() == COMPANY:
+        print("Publisher covers installation-visible repositories. Verify against admin inventory.")
     active = {str(r["id"]): r for r in repos if eligible(r)}
     if len({r["id"] for r in repos}) != len(repos):
         raise ValueError("Repeated repository")
-    if len(active) < 23 or sum(r["private"] is True for r in active.values()) < 9:
-        raise ValueError("Incomplete installation")
+    require_coverage(active, sum(r["private"] is True for r in active.values()))
     return active
 
 
@@ -59,6 +60,9 @@ def contract():
     profiles = json.loads(os.environ["CI_PROFILES"])
     if app < 1 or not pilot.isdecimal() or not isinstance(profiles, dict):
         raise ValueError("Invalid configuration")
+    ids = enrollment()
+    if ids is not None and (pilot not in ids or not profiles.keys() <= ids):
+        raise ValueError("Invalid enrollment configuration")
     for bindings in profiles.values():
         validate(bindings, app)
     return pilot, app, profiles
@@ -283,7 +287,7 @@ def confirmed(repo, head, app, identity):
 
 
 def inspect_project(project, bindings, app):
-    repo = f"repos/{OWNER}/{project['name']}"
+    repo = f"repos/{target_owner()}/{project['name']}"
     pulls = [p for p in pages(f"{repo}/pulls?state=open")
              if p["base"]["ref"] == project["default_branch"] and not p["draft"]]
     heads = [p["head"]["sha"] for p in pulls]
@@ -302,7 +306,7 @@ def inspect_project(project, bindings, app):
 
 def revoke_unmapped(project, app):
     """Withdraw a previously published CI pass if its profile disappears."""
-    repo = f"repos/{OWNER}/{project['name']}"
+    repo = f"repos/{target_owner()}/{project['name']}"
     heads = {pr["head"]["sha"] for pr in pages(f"{repo}/pulls?state=open")
              if pr["base"]["ref"] == project["default_branch"]}
     for head in heads:
