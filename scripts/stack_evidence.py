@@ -54,3 +54,21 @@ def proof(project, pull, pulls, proofs, now=None):
     except (KeyError, ValueError, TypeError, AttributeError):
         pass
     return None
+
+
+def prior_expiry(runs, head, key, app, now=None):
+    """Only the publisher can attest this exact edge. Never renew its TTL."""
+    own = [r for r in runs if r.get("name") == "governance/osv"
+           and (r.get("app") or {}).get("id") == app]
+    if len(own) != 1 or type(app) is not int or app <= 0:
+        return None
+    run = own[0]
+    if (run.get("head_sha") != head or run.get("status") != "completed"
+            or run.get("conclusion") != "success"):
+        return None
+    value = run.get("external_id")
+    match = isinstance(value, str) and re.fullmatch(f"osv1:{key}:([0-9]{{10}})", value)
+    at = (now or datetime.now(timezone.utc)).timestamp()
+    if match and at < int(match[1]) <= at + 86400:
+        return int(match[1])
+    return None

@@ -8,6 +8,10 @@ on:
       - .github/workflows/audit-regressions.yml
       - scripts/osv_*.py
       - scripts/test_osv_audit.py
+      - .github/workflows/governance.yml
+      - .github/workflows/governance-owner.yml
+      - .github/workflows/stack-merge.yml
+      - scripts/governance.py
       - scripts/stack_*.py
       - scripts/publish_governance.py
       - scripts/test_governance_stack.py

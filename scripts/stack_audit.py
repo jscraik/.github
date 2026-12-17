@@ -14,7 +14,7 @@ from pathlib import Path
 import publish_governance as pub
 from osv_audit import scan_online, verify
 from osv_inventory import Target, declared_locks, git, read_lock
-from stack_evidence import binding, chain, required
+from stack_evidence import binding, chain, prior_expiry, required
 
 
 # Leave five minutes of the workflow timeout for teardown and publication.
@@ -88,35 +88,57 @@ def scan(name, head, base, folder):
                for row in receipt["advisory"].values())
 
 
-def collect(project, proofs):
+def rotated(rows):
+    """Advance one starting slot each run even when every audit fails."""
+    if not rows:
+        return []
+    start = (int(os.environ.get("GITHUB_RUN_NUMBER", "1")) - 1) % len(rows)
+    return rows[start:] + rows[:start]
+
+
+def collect(project, proofs, app):
     if project["private"]:
-        return  # Never disclose private package inventories to public registries.
+        return
     repo = "repos/" + project["full_name"]
     pulls = pub.pages(repo + "/pulls?state=open", limit=MAX_PULLS)
-    attempted = 0
+    eligible = []
     for pull in sorted(pulls, key=lambda p: p["number"]):
-        if attempted >= MAX_CANDIDATES:
-            break
-        if not required(project, pull, pulls):
-            continue
         try:
-            list(chain(project, pull, pulls))
+            if required(project, pull, pulls):
+                list(chain(project, pull, pulls))
+                eligible.append(pull)
+        except pub.ERRORS:
+            continue
+    pending = []
+    for pull in rotated(eligible):
+        try:
+            head = pull["head"]["sha"]
             key = binding(project, pull)
-            attempted += 1
+            runs = pub.pages(f"{repo}/commits/{head}/check-runs?filter=latest", "check_runs")
+            expiry = prior_expiry(runs, head, key, app)
+            if expiry is None:
+                pending.append(pull)
+            else:
+                proofs[key] = expiry
+        except pub.ERRORS:
+            pending.append(pull)
+    for pull in pending[:MAX_CANDIDATES]:
+        try:
+            key = binding(project, pull)
             with tempfile.TemporaryDirectory() as temp:
                 expiry = audit(project, pull, Path(temp))
             if binding(project, pub.api(f"{repo}/pulls/{pull['number']}")) == key:
                 proofs[key] = expiry
         except pub.ERRORS:
-            continue  # A missing result always fails publication for this layer.
+            continue
 
 
 def run(proofs, deadline):
-    pilot, _, profiles = pub.contract()
+    pilot, app, profiles = pub.contract()
     projects = pub.inventory()
     if pilot not in profiles or projects[pilot]["private"] is not True:
         raise ValueError("Missing private pilot")
-    for key, project in projects.items():
+    for key, project in rotated(sorted(projects.items())):
         if os.environ.get("ROLLOUT") != "enabled" and key != pilot:
             continue
         if key not in profiles and "*" not in profiles:
@@ -126,7 +148,7 @@ def run(proofs, deadline):
             break
         signal.setitimer(signal.ITIMER_REAL, min(REPO_SECONDS, remaining))
         try:
-            collect(project, proofs)
+            collect(project, proofs, app)
         except (BudgetExpired, *pub.ERRORS):
             print("Repository audit incomplete", file=sys.stderr)
 

@@ -1,0 +1,62 @@
+name: Approve one stack merge
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Approved owner/repository
+        type: string
+        required: true
+      number:
+        description: Pull request number
+        type: string
+        required: true
+      base_branch:
+        description: Approved target branch
+        type: string
+        required: true
+      base_sha:
+        description: Full target commit
+        type: string
+        required: true
+      head_sha:
+        description: Full reviewed commit
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    if: github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' && vars.STACK_MERGE_ENABLED == 'true'
+    environment: stack-merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      STACK_MERGE_OWNER: ${{ vars.STACK_MERGE_OWNER }}
+      STACK_MERGE_TARGETS: ${{ vars.STACK_MERGE_TARGETS }}
+      REPOSITORY: ${{ inputs.repository }}
+      BASE_BRANCH: ${{ inputs.base_branch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - id: select
+        run: python3 -B scripts/stack_merge.py --select
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        id: merger
+        with:
+          client-id: ${{ vars.STACK_MERGE_CLIENT_ID }}
+          private-key: ${{ secrets.STACK_MERGE_PRIVATE_KEY }}
+          owner: ${{ vars.STACK_MERGE_OWNER }}
+          repositories: ${{ steps.select.outputs.repository }}
+          permission-checks: read
+          permission-pull-requests: read
+          permission-contents: write
+      - name: Verify live stack and submit the approved squash merge
+        run: python3 -B scripts/stack_merge.py
+        env:
+          GH_TOKEN: ${{ steps.merger.outputs.token }}
+          PR_NUMBER: ${{ inputs.number }}
+          BASE_SHA: ${{ inputs.base_sha }}
+          HEAD_SHA: ${{ inputs.head_sha }}

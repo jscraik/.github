@@ -171,24 +171,55 @@ push updated layers in order. Refresh body evidence and wait for the next
 governance run. Missing, draft, ambiguous or disconnected parents block
 the child. Private stacks stay blocked pending a private runner.
 
-Use governance.py with --plan --app-id ID and repeat --stack-base for
-each parent branch. Include main for Dots. Review this additive plan and
-verify the effective rules require governance/ci and governance/osv from
-the selected App. Keep existing review, CI and release checks. Retire
-obsolete targets after the stack closes. Rendering changes no live rules.
+### Protect each merge target
+
+A scheduled status can stay green past its expiry. Do not rely on that status
+alone to authorize a merge. The following setup is separate from installation.
+Keep stack merging disabled until the whole route has been reviewed.
+
+1. Run `python3 scripts/governance.py --plan --app-id PUBLISHER_ID --merge-app-id MERGER_ID --stack-base BRANCH`
+   with numeric IDs and repeat the branch flag for each literal target. Include
+   main for Dots. The output contains two additive branch rulesets. Applying
+   either needs separate approval. Keep every existing protection in place.
+2. Review and apply both rulesets together. Only the dedicated merger App may
+   bypass the update restriction, and only through a PR. No actor can bypass
+   the companion strict CI and OSV checks. Verify the effective rules and
+   confirm that a direct merge is blocked before enabling the workflow.
+3. In jscraik/.github, restrict the stack-merge environment to trusted main,
+   require independent reviewer approval, prohibit self-review and protect
+   workflow changes. Store the dedicated App key only in this environment
+   as STACK_MERGE_PRIVATE_KEY. Restrict its installation to the intended repos.
+   Set STACK_MERGE_CLIENT_ID, STACK_MERGE_OWNER and STACK_MERGE_TARGETS.
+   The last variable maps each exact repository to its numeric repository ID,
+   allowed base branches and trusted publisher App ID, for example
+   `{"example/repo":{"id":7,"branches":["main"],"publisher":12}}`.
+4. Only after authorized activation, set the repository variable
+   STACK_MERGE_ENABLED to true. Each manual dispatch requests a real squash
+   merge. First complete all review and release gates, then obtain explicit
+   merge approval for the exact PR, head, base branch and base SHA. Never
+   dispatch as a test. The workflow reads the current chain and App results,
+   checks the target again and submits only that head. Missing, expired,
+   ambiguous or nearly expired evidence (120 seconds or less) blocks it.
+   After a timeout check GitHub before considering a new approval.
 
 The OSV external ID binds the lowercase repository, PR number, parent
 branch, parent SHA and head SHA using a SHA-256 digest of the compact JSON
-array. Recheck the earliest advisory expiry and current revisions before
-merge. Scheduled refresh has latency and GitHub does not expire a green check.
+array. The verifier checks the earliest expiry across the live chain.
+Disabling the workflow leaves protected targets locked. Retire obsolete
+rules only through a separately authorized policy change.
 
 ### Audit limits
 
 The Linux job reserves five minutes of its 30-minute timeout for cleanup.
-Each repository gets at most six minutes and six candidate attempts, oldest
-PR first. More than 100 open PRs blocks that repository. Each isolated worker
-gets 150 seconds. The declaration can use up to 64 KiB and the 16 supported
-lockfiles together can use up to 8 MiB and 5,000 package identities, including
-local entries counted per lockfile. An incomplete candidate gets no proof.
-The publisher checks completed proofs even if another repository times out.
-Review oversized inventories before increasing these limits.
+Each repository gets up to six minutes and six new attempts. The starting
+repository and eligible PR rotate by workflow run number. Draft or detached
+layers do not take slots. The audit first reuses unexpired successes from
+the configured publisher for the exact edge, without extending expiry.
+This lets stacks deeper than six build up evidence across runs. The inventory
+limit is 100 open PRs per repository. All layers must be valid at once.
+A time budget or expiring parent can require another run.
+
+Each isolated worker gets 150 seconds. The declaration can use up to 64 KiB.
+At most 16 lockfiles can use 8 MiB and 5,000 package identities in total,
+including local entries counted per lockfile. An incomplete candidate gets
+no proof. Completed proofs survive a timeout in another repository.
