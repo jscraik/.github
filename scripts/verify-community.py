@@ -22,7 +22,8 @@ SHARED = {
     "Summary": "Problem and who it affects|Change and intended outcome|Issue or requirement and acceptance criteria|Out of scope",
     "Impact and risk": "Public API and schema|Provider|Runtime|Distribution|Compatibility|Risk and rollback",
     "Evidence": (
-        "Repository and branch|Base SHA|Head SHA|Tested SHA and environment|Steps to reproduce|"
+        "Repository and branch|Base SHA|Head SHA|Tested SHA and environment|"
+        "PR structure|Evidence categories|PR artifacts|Steps to reproduce|"
         "Before|After|Command|Regression tests and what they cover|Untested or blocked paths and why|"
         "Visual evidence|AI assistance"
     ),

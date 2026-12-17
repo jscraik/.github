@@ -64,10 +64,14 @@ def meaningful(value):
     return bool(value and not EMPTY.fullmatch(value) and re.search(r"\w", value))
 
 
+ADVISORY = {"PR structure", "Evidence categories", "PR artifacts"}
+
+
 def fields(expected, supplied):
     result = {}
     for section in SECTIONS:
-        labels = [name for name, _ in FIELD.findall(expected[section])]
+        labels = [name for name, _ in FIELD.findall(expected[section])
+                  if section != "Evidence" or name not in ADVISORY]
         rows = [(k, v) for k, v in FIELD.findall(supplied[section]) if k in labels]
         order = [name for i, (name, _) in enumerate(rows)
                  if not (name == "Command" and i and rows[i - 1][0] == name)]
