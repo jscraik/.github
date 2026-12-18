@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from verify_pr import FIELD, sections, visible_markdown
+from verify_pr import ADVISORY, FIELD, sections, visible_markdown
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / ".github/PULL_REQUEST_TEMPLATE.md"
@@ -22,7 +22,8 @@ SHARED = {
     "Summary": "Problem and who it affects|Change and intended outcome|Issue or requirement and acceptance criteria|Out of scope",
     "Impact and risk": "Public API and schema|Provider|Runtime|Distribution|Compatibility|Risk and rollback",
     "Evidence": (
-        "Repository and branch|Base SHA|Head SHA|Tested SHA and environment|Steps to reproduce|"
+        "Repository and branch|Base SHA|Head SHA|Tested SHA and environment|"
+        "PR structure|Evidence categories|PR artifacts|Steps to reproduce|"
         "Before|After|Command|Regression tests and what they cover|Untested or blocked paths and why|"
         "Visual evidence|AI assistance"
     ),
@@ -57,7 +58,7 @@ SHARED_TASKS = (
     'Required validation passed without a waiver or suppression.',
     'Private package source, generated receipts, and credentials are absent.',
     "I followed the project's PR body update rules, including its receipt-bound helper where required.",
-    'The branch will be removed after merge in line with project policy.',
+    "I have verified the project's post-merge branch cleanup policy.",
 )
 SDK_TASKS = (
     'The branch is dedicated to this change and is not `main`.',
@@ -79,6 +80,9 @@ def check_fields(bodies, contract, exact):
     for heading, expected in contract.items():
         rows = FIELD.findall(bodies[heading])
         order = expected.split("|")
+        if not exact and heading == "Evidence":
+            present = {key for key, _ in rows}
+            order = [key for key in order if key not in ADVISORY or key in present]
         names = [key for key, _ in rows if exact or key in order]
         require(names == order, f"Restore the fields in {heading} in order")
         empty = re.findall(r"^- ([^:\n]+):[ \t]*$", bodies[heading], re.M)

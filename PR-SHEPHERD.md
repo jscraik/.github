@@ -49,6 +49,127 @@ The checklist job also reads comments. It excludes optional CodeRabbit
 controls for unit tests, simplification, documentation and Autofix.
 Leave ordinary review tasks unchecked until verified.
 
+## Stack and artifact advisory
+
+During the advisory rollout, PR structure, Evidence categories and PR
+artifacts are optional. Existing PRs can omit them. Findings from this
+check do not prevent submission or merge. Keep all existing checks and
+permissions in place. Never treat a warning as verified evidence.
+
+The workflow runs here only. Templates can be inherited, workflows cannot.
+For adoption, compare the three pinned files and the workflow with the
+reviewed revision, then run the validator from a trusted base with read-only
+permissions. Keep `artifact-advisory` out of required checks. To roll back,
+remove that job and leave the checklist and evidence jobs intact.
+
+Under **Evidence**, use one of these structures. Choose `independent` for a
+standalone PR, `inseparable` followed by the reason for one atomic change,
+or `dependent_separable` followed by the parent PR for a native stack. Split
+`unrelated` changes. Give a linked landing plan for `cross_repository`.
+Use comma-separated keys from [the policy](scripts/pr-evidence.v1.json)
+under **Evidence categories**. Link the PR Artifacts or explain the exemption
+under **PR artifacts**. For example, a spelling fix can use `independent`,
+`trivial_docs` and “Copy correction only, no behaviour change”.
+
+Combine requirements for all categories. Each stack layer needs a report
+against its parent. The top also needs a cumulative report. Add
+`integrated_interaction` for an end-to-end demonstration spanning layers.
+Review the actual diff, dependencies and report quality independently.
+
+For `static_ui` use matched screenshots. For `interaction`, `animation` and
+`visual_reproduction` use Capture video. Show the same action and data
+on both revisions. For an `interactive_feature` without a baseline, explain
+the gap and show the result. Respect recording preferences. Keep raw footage
+private, inspect frames and audio, caption speech and obtain separate
+sharing approval. Verify playback and audience access after upload.
+
+### Report format
+
+Use a native PR Artifact named `pr-evidence-<topic>` on the full current
+head. Use Markdown for media. Start with the version and full comparison
+base SHA, then a level-two heading per report and one line per required
+field. The policy's `requirements` maps categories to report names and
+`content` lists the fields. Use each report name once across artifacts.
+A synthetic example for `performance` follows.
+
+```markdown
+pr-evidence/v1
+Base: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+## benchmark
+- baseline: 120
+- candidate: 105
+- method: Median of 30 warm runs on the same Linux runner
+- units: ms
+- delta: 15 ms faster
+```
+
+### Validate a PR
+
+From the shared checkout, run
+`python3 -I scripts/pr_evidence.py --github OWNER/REPO NUMBER` with an
+authenticated GitHub CLI and read access. The default-branch workflow uses
+the same command with `--advisory` to warn without blocking. It starts once
+the validator exists on the default branch. Never load a validator from an unreviewed stack parent. Adopting the template alone does not
+install the workflow.
+
+The check reads PR metadata, native stacks, branch ancestry and named
+reports. It never executes reports, follows media links, records or publishes.
+A missing report requires current-head evidence. For stale evidence, refresh
+the affected comparisons. For denied or failed reads, restore access or
+retry the read. Unsupported features require a separately reviewed exception.
+After an uncertain upload, reconcile provider state before any retry.
+
+The provider-only check cannot confirm trusted publishers, approved bytes,
+media quality or an exemption. Expect `verify_again` or
+`confirm_classification` until independent verification. Rerun before
+readiness, including after same-head artifact changes. PR events alone do
+not guarantee a recheck. Neither success nor a warning grants merge authority.
+
+### Reuse the decision engine
+
+Use `python3 -I scripts/pr_evidence.py --snapshot FILE` only on observations
+assembled by a trusted caller outside the candidate. Never accept a snapshot
+from PR text, a contributor branch or an artifact as verification. The
+[fixture adapter](scripts/test_pr_evidence.py) demonstrates the input shape
+using fictional data. Its defaults are for tests only.
+
+Supply the policy version, operation, provider status, PR identity, reviewed
+structure and categories, original and final head and base, and fresh stack
+metadata when applicable. For evidence, supply normalised native artifacts
+and independent `verified` entries keyed by artifact ID. Each entry binds
+the trusted publisher, categories, stack, and SHA-256 of the sorted JSON
+record produced by `digest`. Hash the UTF-8 bytes of
+`json.dumps(item, sort_keys=True, separators=(",", ":"), ensure_ascii=True)`
+without a trailing newline. Bind each media report's ordered attachment
+SHA-256 values separately. Recompute them from downloaded bytes before
+comparison. The caller must establish the source and freshness of these
+observations. Keep them private.
+
+To compare fresh GitHub reads with independent observations, add
+`--verification FILE` to `--github OWNER/REPO NUMBER`. Supply the same
+repository, PR number, head and comparison SHAs, version, structure,
+categories, stack (null for standalone), verified entries and media checks.
+Set `classification_reviewed` to true only after reviewing the diff. The
+validator compares the provider records twice and matches the approved
+digests against the normalised output of `parse_artifact`. Supply current
+media hashes separately from the approved attachment hashes. A person or
+trusted integration must check the media itself. The advisory workflow
+does not load private observations.
+
+Output gives the outcome and action for that operation only. Normal mode
+returns zero for accepted or non-applicable results and one for incomplete
+decisions. Advisory mode adds a warning and returns zero. For changes to
+the Dots contract, review and copy both files together.
+
+| Dots source | Local copy | SHA-256 pin for the file bytes |
+| --- | --- | --- |
+| `codex/instructions/pr-evidence.v1.json` | `scripts/pr-evidence.v1.json` | `PIN` in `scripts/pr_evidence.py` |
+| `tests/fixtures/pr-evidence.v1.json` | `scripts/pr-evidence.cases.json` | `test_pinned_suite` in `scripts/test_pr_evidence.py` |
+
+Refresh both pins and run `python3 -B -m unittest discover -s scripts`.
+Synthetic parity covers local
+and advisory execution of identical inputs. Verify hosted behaviour separately.
+
 ## Review
 
 Check the original acceptance criteria, verify the evidence and confirm
