@@ -39,7 +39,7 @@ def preflight(data):
         return "blocked", "ARTIFACT_UNSUPPORTED"
     if data.get("unacknowledged"):
         if (state == "verified" and data.get("operation") == "publish"
-                and data.get("remote_matches") is True):
+                and data.get("remote_matches") is True and data.get("approved") is True):
             return "accepted", "reuse_existing"
         return UNKNOWN
     if state != "verified":
@@ -141,8 +141,9 @@ def check_media(data, kind, proof):
         return "blocked", "EVIDENCE_UNSAFE"
     if not all(media.get(k) is True for k in POLICY["capture"]["checks"] if k != "revision"):
         return INVALID
-    result_only = ("interactive_feature" in data["categories"]
-                   and "visual_reproduction" not in data["categories"])
+    demo_categories = {category for category in data["categories"]
+                       if "demo" in POLICY["requirements"][category]}
+    result_only = kind == "demo" and demo_categories == {"interactive_feature"}
     if not result_only and (len(hashes) < 2 or media.get("baseline") != data["comparison_base_sha"]):
         return INVALID
 
@@ -280,7 +281,8 @@ def native_stack(repo, number):
 
 def parse_artifact(repo, number, row):
     # A labelled report is data. Never evaluate HTML or fetch URLs from a PR.
-    header, *sections = re.split(r"^## ([a-z_]+)[ \t]*$", row["body"], flags=re.M)
+    body = row["body"].replace("\r\n", "\n").replace("\r", "\n")
+    header, *sections = re.split(r"^## ([a-z_]+)[ \t]*$", body, flags=re.M)
     reports = {}
     for name, text in zip(sections[::2], sections[1::2], strict=True):
         pairs = re.findall(r"^- ([a-z_]+):[ \t]*(.+)$", text, re.M)

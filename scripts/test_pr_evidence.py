@@ -184,6 +184,36 @@ class Decisions(unittest.TestCase):
                             "media": "result", "baseline": "absent"})
         self.assertEqual(validator.decide(data), validator.INVALID)
 
+    def test_result_only_demo_does_not_waive_other_baselines(self):
+        for category in ("static_ui", "responsive", "interaction", "animation",
+                         "accessibility_interaction", "integrated_interaction"):
+            with self.subTest(category=category):
+                data = observation({category: True, "interactive_feature": True,
+                                    "stack_top": category == "integrated_interaction",
+                                    "media": "result", "baseline": "absent"})
+                self.assertEqual(validator.decide(data), validator.INVALID)
+
+    def test_result_only_demo_with_matched_screenshots(self):
+        data = observation({"static_ui": True, "interactive_feature": True})
+        demo = data["media"]["demo"]
+        demo["baseline"] = None
+        demo["attachment_sha256"] = demo["attachment_sha256"][-1:]
+        data["verified"]["1"]["attachments"]["demo"] = demo["attachment_sha256"].copy()
+        self.assertEqual(validator.decide(data), ("accepted", "visual+demo"))
+
+    def test_reuse_requires_approval(self):
+        data = observation({"publish": True, "acknowledgement": "lost", "remote": "matching"})
+        self.assertEqual(validator.decide(data), ("accepted", "reuse_existing"))
+        self.assertEqual(validator.decide(dict(data, approved=False)), validator.UNKNOWN)
+
+    def test_crlf_artifact_preserves_original_hash(self):
+        body = f"pr-evidence/v1\r\nBase: {BASE}\r\n## benchmark\r\n- baseline: 120\r\n"
+        row = dict(body=body, id=1, type="markdown", commit_oid=HEAD, creator={"login": "author"})
+        parsed = validator.parse_artifact("owner/example", 2, row)
+        self.assertEqual(parsed["reports"], {"benchmark": {"baseline": "120"}})
+        self.assertEqual(parsed["base"], BASE)
+        self.assertEqual(parsed["body_sha256"], hashlib.sha256(body.encode()).hexdigest())
+
     def test_ambiguous_recovery_and_preference(self):
         data = observation({"publish": True, "acknowledgement": "lost",
                             "remote": "matching", "provider": "access_denied"})

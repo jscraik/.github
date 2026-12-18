@@ -47,6 +47,25 @@ class TemplateTests(unittest.TestCase):
     def test_shared(self):
         CHECK["template"](CHECK["DEFAULT"], True)
 
+    def test_cleanup_checks_policy_before_merge(self):
+        label = "I have verified the project's post-merge branch cleanup policy."
+        self.assertIn("- [ ] " + label, SOURCE)
+        self.assertEqual(CHECK["SHARED_TASKS"][-1], label)
+
+    def test_only_local_overrides_can_omit_advisory_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "override.md"
+            text = SOURCE
+            for label in ("PR structure", "Evidence categories", "PR artifacts"):
+                text = text.replace(f"- {label}:\n", "")
+                path.write_text(text, encoding="utf-8")
+                CHECK["template"](path, False)
+                with self.assertRaises(ValueError):
+                    CHECK["template"](path, True)
+            path.write_text(text.replace("- Command:\n", ""), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                CHECK["template"](path, False)
+
     def test_template_path_matches_main(self):
         root = CHECK["ROOT"]
         path = ".github/PULL_REQUEST_TEMPLATE.md"

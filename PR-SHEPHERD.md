@@ -138,7 +138,9 @@ structure and categories, original and final head and base, and fresh stack
 metadata when applicable. For evidence, supply normalised native artifacts
 and independent `verified` entries keyed by artifact ID. Each entry binds
 the trusted publisher, categories, stack, and SHA-256 of the sorted JSON
-record produced by `digest`. Bind each media report's ordered attachment
+record produced by `digest`. Hash the UTF-8 bytes of
+`json.dumps(item, sort_keys=True, separators=(",", ":"), ensure_ascii=True)`
+without a trailing newline. Bind each media report's ordered attachment
 SHA-256 values separately. Recompute them from downloaded bytes before
 comparison. The caller must establish the source and freshness of these
 observations. Keep them private.
@@ -157,10 +159,15 @@ does not load private observations.
 Output gives the outcome and action for that operation only. Normal mode
 returns zero for accepted or non-applicable results and one for incomplete
 decisions. Advisory mode adds a warning and returns zero. For changes to
-the Dots contract, review and copy the policy and test cases together,
-refresh both SHA-256 pins and run
-`python3 -B -m unittest discover -s scripts`. The Dots sources are
-`codex/instructions/pr-evidence.v1.json` and `tests/fixtures/pr-evidence.v1.json`. Synthetic parity covers local
+the Dots contract, review and copy both files together.
+
+| Dots source | Local copy | SHA-256 pin for the file bytes |
+| --- | --- | --- |
+| `codex/instructions/pr-evidence.v1.json` | `scripts/pr-evidence.v1.json` | `PIN` in `scripts/pr_evidence.py` |
+| `tests/fixtures/pr-evidence.v1.json` | `scripts/pr-evidence.cases.json` | `test_pinned_suite` in `scripts/test_pr_evidence.py` |
+
+Refresh both pins and run `python3 -B -m unittest discover -s scripts`.
+Synthetic parity covers local
 and advisory execution of identical inputs. Verify hosted behaviour separately.
 
 ## Review
