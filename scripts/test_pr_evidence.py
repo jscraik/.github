@@ -98,6 +98,12 @@ def attach(data, g):
 
 
 class Decisions(unittest.TestCase):
+    def test_digest_matches_documented_canonical_form(self):
+        item = {"b": [1, "é"], "a": {"y": True, "x": None}}
+        # Written out by hand, not produced by the validator: compact, sorted, ASCII-escaped.
+        literal = b'{"a":{"x":null,"y":true},"b":[1,"\\u00e9"]}'
+        self.assertEqual(validator.digest(item), hashlib.sha256(literal).hexdigest())
+
     def test_pinned_suite(self):
         self.assertEqual(hashlib.sha256(CASES.read_bytes()).hexdigest(),
                          "2b8764a6d68f58d270d760322ae467fa726c4c01650b54b7f078847351cf967e")

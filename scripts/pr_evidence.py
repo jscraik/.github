@@ -182,7 +182,8 @@ def check_artifact(data, item, required):
 
 
 def digest(item):
-    return hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()
+    canonical = json.dumps(item, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def evidence(data):
