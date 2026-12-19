@@ -46,7 +46,7 @@ the evidence is complete. Refresh affected checks and AI disclosure after
 each push.
 
 The checklist job also reads comments. It excludes optional CodeRabbit
-controls for unit tests, simplification, documentation and Autofix.
+controls for unit tests, simplification, documentation, Autofix and Verify.
 Leave ordinary review tasks unchecked until verified.
 
 ## Stack and artifact advisory

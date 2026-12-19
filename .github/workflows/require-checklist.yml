@@ -36,9 +36,9 @@ jobs:
             - uses: mheap/require-checklist-action@9c8100a52aa9726d4648e61aa92415f6c843c990 # v2
               with:
                   requireChecklist: true
-                  # CodeRabbit emits optional controls as task-list entries.
+                  # CodeRabbit emits optional controls (including its Verify invitation) as task-list entries.
                   # Keep enforcing all other checklist items in descriptions and comments.
-                  skipDescriptionRegex: '.*\([oO][pP][tT][iI][oO][nN][aA][lL]\).*|^<!-- \{"checkboxId":\s*"[0-9a-f-]{36}",\s*"radioGroupId":\s*"(?:utg|simplify)-output-choice-group-(?:[0-9]+|unknown_comment_id)"\} --> (?:Commit to this branch|Create a new PR)$|^<!-- \{"checkboxId":"custom-finishing-touch:harness%20docs%20parity-create-pr"\} --> harness docs parity$|^<!-- \{"checkboxId":\s*"[0-9a-f-]{36}"\} --> <strong title="Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts">Autofix</strong> · Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts$'
+                  skipDescriptionRegex: '.*\([oO][pP][tT][iI][oO][nN][aA][lL]\).*|^<!-- \{"checkboxId":\s*"[0-9a-f-]{36}",\s*"radioGroupId":\s*"(?:utg|simplify)-output-choice-group-(?:[0-9]+|unknown_comment_id)"\} --> (?:Commit to this branch|Create a new PR)$|^<!-- \{"checkboxId":"custom-finishing-touch:harness%20docs%20parity-create-pr"\} --> harness docs parity$|^<!-- \{"checkboxId":\s*"[0-9a-f-]{36}"\} --> <strong title="Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts">Autofix</strong> · Keep fixing CodeRabbit findings and required CI, and resolving merge conflicts$|^<!-- \{"checkboxId":"run-qa-agent"\} --> Set up Verify and test this PR$'
 
     evidence:
         runs-on: ubuntu-latest
