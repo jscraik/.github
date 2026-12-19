@@ -143,8 +143,10 @@ confirm the real PR check names and issuers before adding its profile.
 Run the local audit with `--details` to identify missing protections.
 Keep this output private. After repository discovery and pilot verification
 succeed, the rules job logs one outcome per repository ID, with a branch name
-only for public repositories. If discovery fails, nothing is reported. If the
-pilot fails, only the pilot is reported and the job stops. A missing profile,
+only for public repositories. If the first discovery fails, or the pilot has no
+profile, nothing is reported and the job stops. If pilot verification fails,
+only the pilot is reported and the job stops. If the final inventory re-check
+fails, outcomes were already logged. For other repositories, a missing profile,
 missing publisher proof and a saved rule not applying to the branch are
 distinct outcomes. The aggregate exit status is unchanged.
 
