@@ -141,7 +141,36 @@ pass on open default-branch PRs when a profile disappears. The rules
 job still fails until every active project verifies. For a new project,
 confirm the real PR check names and issuers before adding its profile.
 Run the local audit with `--details` to identify missing protections.
-Keep this output private.
+Keep this output private. After repository discovery and pilot verification
+succeed, the rules job logs one outcome per repository ID, with a branch name
+only for public repositories. If the first discovery fails, or the pilot has no
+profile, nothing is reported and the job stops. If pilot verification fails,
+only the pilot is reported and the job stops. If the final inventory re-check
+fails, outcomes were already logged. For other repositories, a missing profile,
+missing publisher proof and a saved rule not applying to the branch are
+distinct outcomes. The aggregate exit status is unchanged.
+
+| Reason | Meaning |
+| --- | --- |
+| `effective_rules_match` | Saved and effective rules match the baseline. |
+| `ci_profile_missing` | No CI profile maps to the repository. |
+| `missing_current_publisher_proof` | No open PR carries current publisher proof. |
+| `managed_ruleset_missing` | Verify mode found no managed ruleset and did not create one. |
+| `configured_rules_mismatch`, `effective_branch_rules_mismatch`, `ruleset_*_mismatch` | A saved ruleset, or the rules applying to the branch, differ from the baseline. |
+| `api_or_evidence_unavailable` | A GitHub API call or evidence check failed, so the repository is unverified. In apply mode the ruleset may already have been created before a later step failed. |
+
+Other reasons name a repository, pull-request or merge-method precondition.
+
+To inspect a named branch without publishing checks or changing settings:
+
+```sh
+python3 -B scripts/verify_governance_branch.py OWNER/REPO BRANCH
+```
+
+Use an authenticated GitHub CLI session. The report shows the observed branch
+tip, whether GitHub marks the branch protected, and required check names and
+source App IDs from active rulesets. Classic branch protection check names and
+whether the checks passed on a PR are not included. Keep the report private.
 
 1. Run **Shared branch governance** in `publish` mode. Check a non-draft
    same-repository PR. Require successful CI and clean Codex and CodeRabbit
