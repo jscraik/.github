@@ -80,6 +80,10 @@ sender blocks that CI check. A mixed profile requires every source to pass.
 
 ## Activate shared branch governance
 
+First complete [Prepare a private pilot](#prepare-a-private-pilot), including
+the repository variables and the pilot's CI profile. Set `GOVERNANCE_APP_ID`
+only after the rest of the pilot setup is complete.
+
 Run **Shared branch governance** on `main`. Publishing can update checks
 and [PR labels](WORKFLOWS-AND-LABELS.md#pr-classification). The `apply` mode
 can create missing rulesets. Stop if the pilot or its evidence is unverified.
