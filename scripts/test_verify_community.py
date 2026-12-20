@@ -1,7 +1,10 @@
 """Exercise the shared template without modifying the working tree."""
 
+import json
 import re
 import runpy
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -88,17 +91,49 @@ class TemplateTests(unittest.TestCase):
             "base-contract/.github/PULL_REQUEST_TEMPLATE.md",
         ])
 
-    def test_checklist_skips_only_named_optional_controls(self):
+    EXEMPT = (
+        '<!-- {"checkboxId":"run-qa-agent"} --> Set up Verify and test this PR',
+        '<!-- {"checkboxId":"2708ad07-9f24-4260-9c11-7dc76a49f2e3"} --> <strong title="x">Autofix</strong> · y',
+        '<!-- {"checkboxId": "2708ad07-9f24-4260-9c11-7dc76a49f2e3", "radioGroupId": "utg-output-choice-group-1"} --> Create a new PR',
+        '<!-- {"checkboxId":"custom-finishing-touch:harness%20docs%20parity-create-pr"} --> harness docs parity',
+        '<!-- {"checkboxId":"e9bb8d72-00e8-4f67-9cb2-caf3b22574fe"} --> Trigger a manual review',
+        '<!-- {"checkboxId":"a-control-added-later"} --> Anything new',
+        "Run the slow suite (optional)",
+    )
+    ENFORCED = (
+        "Required validation passed without a waiver or suppression.",
+        "Set up Verify and test this PR",
+        'Merge now <!-- {"checkboxId":"run-qa-agent"} -->',
+        '<!-- {"checkboxId":"x"',
+        '<!-- {"checkboxId":""} --> Empty id',
+        '<!-- {"other":"run-qa-agent"} --> Different key',
+        "<!-- comment --> I reviewed the change",
+    )
+
+    def checklist_pattern(self):
         workflow = CHECK["ROOT"] / ".github/workflows/require-checklist.yml"
         step = CHECK["load"](workflow)["jobs"]["checklist"]["steps"][0]
-        pattern = re.compile(step["with"]["skipDescriptionRegex"])
-        verify = '<!-- {"checkboxId":"run-qa-agent"} --> Set up Verify and test this PR'
-        self.assertTrue(pattern.search(verify))
-        for line in (verify + " now", "Set up Verify and test this PR",
-                     '<!-- {"checkboxId":"run-qa-agent"} --> Merge without review',
-                     "Required validation passed without a waiver or suppression."):
-            with self.subTest(line=line):
+        return step["with"]["skipDescriptionRegex"]
+
+    def test_checklist_exempts_only_marked_or_optional_items(self):
+        pattern = re.compile(self.checklist_pattern())
+        for line in self.EXEMPT:
+            with self.subTest(exempt=line):
+                self.assertTrue(pattern.search(line))
+        for line in self.ENFORCED:
+            with self.subTest(enforced=line):
                 self.assertFalse(pattern.search(line))
+
+    @unittest.skipUnless(shutil.which("node"), "node is needed to run the action's JavaScript regex")
+    def test_checklist_pattern_behaves_the_same_in_javascript(self):
+        # The action runs new RegExp(pattern, flags).test(item.text), with no flags by default.
+        script = "const [p, lines] = [process.argv[1], JSON.parse(process.argv[2])];" \
+                 "console.log(JSON.stringify(lines.map(l => new RegExp(p, '').test(l))));"
+        lines = list(self.EXEMPT + self.ENFORCED)
+        result = subprocess.run(["node", "-e", script, self.checklist_pattern(), json.dumps(lines)],
+                                capture_output=True, text=True, check=True, timeout=30)
+        self.assertEqual(json.loads(result.stdout),
+                         [True] * len(self.EXEMPT) + [False] * len(self.ENFORCED))
 
     def test_reject_drift(self):
         cases = [

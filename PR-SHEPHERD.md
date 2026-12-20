@@ -45,8 +45,9 @@ environment, command outcomes and checklist wording. Drafts can fail until
 the evidence is complete. Refresh affected checks and AI disclosure after
 each push.
 
-The checklist job also reads comments. It excludes optional CodeRabbit
-controls for unit tests, simplification, documentation, Autofix and Verify.
+The checklist job also reads comments. It excludes items marked `(optional)` and
+bot controls that start with a hidden `<!-- {"checkboxId": ... } -->` marker, such as
+CodeRabbit's unit tests, simplification, documentation, Autofix and Verify.
 Leave ordinary review tasks unchecked until verified.
 
 ## Stack and artifact advisory
