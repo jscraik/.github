@@ -82,6 +82,11 @@ class ObserveBranch(unittest.TestCase):
         self.assertEqual(observer.summarise(self.branch, [rule])["ruleset_required_checks"],
                          [{"context": "verify", "app_id": 8, "ruleset_id": 2}])
 
+    def test_report_says_classic_protection_was_not_read(self):
+        read = Mock(side_effect=[self.branch, [], self.branch])
+        self.assertEqual(observer.inspect("owner/repo", "docs/live", read)["classic_protection"],
+                         "not_inspected")
+
     def test_branch_movement_rejects_observation(self):
         changed = dict(self.branch, commit={"sha": "b" * 40})
         with self.assertRaisesRegex(ValueError, "Branch moved"):

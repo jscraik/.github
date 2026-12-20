@@ -93,7 +93,8 @@ from automated checks. Leave out prompts and session logs.
 ## Changing the shared defaults
 
 Only for `jscraik/.github`, run these commands from the repository root with
-Python 3.11+ and PyYAML 6.
+Python 3.11+ and PyYAML 6 (`python3 -m pip install 'PyYAML>=6,<7'`, in a
+virtual environment if you prefer).
 
 ```sh
 python3 scripts/verify-community.py
