@@ -88,6 +88,18 @@ class TemplateTests(unittest.TestCase):
             "base-contract/.github/PULL_REQUEST_TEMPLATE.md",
         ])
 
+    def test_checklist_skips_only_named_optional_controls(self):
+        workflow = CHECK["ROOT"] / ".github/workflows/require-checklist.yml"
+        step = CHECK["load"](workflow)["jobs"]["checklist"]["steps"][0]
+        pattern = re.compile(step["with"]["skipDescriptionRegex"])
+        verify = '<!-- {"checkboxId":"run-qa-agent"} --> Set up Verify and test this PR'
+        self.assertTrue(pattern.search(verify))
+        for line in (verify + " now", "Set up Verify and test this PR",
+                     '<!-- {"checkboxId":"run-qa-agent"} --> Merge without review',
+                     "Required validation passed without a waiver or suppression."):
+            with self.subTest(line=line):
+                self.assertFalse(pattern.search(line))
+
     def test_reject_drift(self):
         cases = [
             ("## Evidence", "## Proof"),
