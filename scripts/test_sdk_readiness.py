@@ -57,6 +57,32 @@ class Providers(unittest.TestCase):
 
 
 class Publisher(unittest.TestCase):
+    def test_effective_review(self):
+        request = {"user": {"login": "reader", "id": 1}, "state": "CHANGES_REQUESTED"}
+        approval = dict(request, state="APPROVED")
+        for later in (dict(request, state="COMMENTED"), dict(request, state="DISMISSED"),
+                      dict(approval, user={"login": "other", "id": 2})):
+            self.assertRaises(ValueError, pub.gate.clearance, [request, later], S["head"])
+        self.assertEqual(pub.gate.clearance([request, approval], S["head"]), {})
+        self.assertRaises(ValueError, pub.gate.clearance, [approval, request], S["head"])
+
+    def test_retry_only_own_failed_check(self):
+        row = {"name": pub.gate.CHECK, "app": {"id": pub.gate.APP}, "id": 7,
+               "head_sha": pub.MERGE, "status": "completed", "conclusion": "failure"}
+        with (patch.object(pub, "live") as live, patch.object(pub, "write") as write,
+              patch.object(pub, "complete") as done):
+            live.current.return_value = S
+            live.evidence.return_value = {"run": "28"}
+            for conflict in ([row, row], [dict(row, app={"id": 1})], [dict(row, status="in_progress")],
+                             [dict(row, conclusion="success")], [dict(row, head_sha=S["head"])]):
+                live.runs.side_effect = [[], conflict]
+                self.assertRaises(ValueError, pub.publish, 243, GRANT, "28")
+            done.assert_not_called()
+            live.runs.side_effect = [[], [row], [row], []]
+            pub.publish(243, GRANT, "28")
+            done.assert_called_once_with(row, "success", {"run": "28"})
+            write.assert_not_called()
+
     def test_dispatch(self):
         env = {"GITHUB_REPOSITORY": "jscraik/.github", "GITHUB_REF": "refs/heads/main", "GITHUB_ACTOR": "jscraik",
                "GITHUB_TRIGGERING_ACTOR": "jscraik", "GITHUB_EVENT_NAME": "workflow_dispatch", "PR": "243",

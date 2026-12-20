@@ -51,8 +51,16 @@ def publish(number, grant, run):
     gate.require(s["merge"] == MERGE and grant == gate.authorization(s), "authorization")
     rule = live.ruleset()
     proof = live.evidence(s, grant, run)
-    gate.require(not live.runs(s["head"]) and not live.runs(MERGE), "existing readiness")
-    check = write("POST", "", {"name": gate.CHECK, "head_sha": s["merge"], "status": "in_progress"})
+    gate.require(not live.runs(s["head"]), "existing readiness")
+    rows = live.runs(MERGE)
+    if rows:
+        gate.require(len(rows) == 1, "conflicting checks")
+        check = rows[0]
+        gate.require(check["name"] == gate.CHECK and check["app"]["id"] == gate.APP
+                     and check["head_sha"] == MERGE and check["status"] == "completed"
+                     and check["conclusion"] == "failure", "not a retryable check")
+    else:
+        check = write("POST", "", {"name": gate.CHECK, "head_sha": MERGE, "status": "in_progress"})
     finish(s, grant, run, rule, proof, check)
 
 

@@ -63,13 +63,23 @@ def risk(before, after):
 
 def clearance(reviews, head):
     latest = {}
+    outstanding = set()
     for review in reviews:
         actor = review["user"]
         login = actor["login"]
-        require(review["state"] in {"COMMENTED", "APPROVED", "DISMISSED"}, "outstanding or unknown review")
+        state = review["state"]
+        require(state in {"COMMENTED", "APPROVED", "DISMISSED", "CHANGES_REQUESTED"}, "unknown review")
+        # GitHub lists reviews chronologically. A comment cannot clear a request.
+        if state == "CHANGES_REQUESTED" or (state == "APPROVED" and outstanding):
+            require(type(actor.get("id")) is int and actor["id"] > 0, "missing reviewer identity")
+        if state == "CHANGES_REQUESTED":
+            outstanding.add(actor["id"])
+        elif state == "APPROVED" and outstanding:
+            outstanding.discard(actor["id"])
         if login in BOTS:
             require(actor["type"] == "Bot", "review identity")
             latest[login] = review
+    require(not outstanding, "outstanding review")
     return qualifying(latest, head)
 
 
