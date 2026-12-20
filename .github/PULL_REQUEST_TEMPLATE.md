@@ -25,7 +25,8 @@ Keep provider text where required. Omit secrets, private code, local paths and r
 - Base SHA:
 - Head SHA:
 - Tested SHA and environment:
-<!-- Choose independent, inseparable with reason, dependent_separable with parent PR,
+<!-- Advisory during the rollout: PR structure, Evidence categories and PR artifacts may be omitted.
+Choose independent, inseparable with reason, dependent_separable with parent PR,
 unrelated or cross_repository with linked plan.
 List all applicable evidence categories, separated by commas. Choose from trivial_docs,
 backend, refactor, static_ui, responsive, interaction, animation, visual_reproduction,
@@ -74,4 +75,3 @@ Link results for this commit. Keep local feedback and hosted reviews separate. -
 - [ ] Required validation passed without a waiver or suppression.
 - [ ] Private package source, generated receipts, and credentials are absent.
 - [ ] I followed the project's PR body update rules, including its receipt-bound helper where required.
-- [ ] I have verified the project's post-merge branch cleanup policy.

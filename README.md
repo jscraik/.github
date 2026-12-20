@@ -57,7 +57,7 @@ proposal. Keep those files while the checks apply.
 
 ## Pull request evidence
 
-Follow [PR Shepherd](PR-SHEPHERD.md). Keep the five sections and seven checklist
+Follow [PR Shepherd](PR-SHEPHERD.md). Keep the five sections and six checklist
 items in order. Under **Evidence**, give full base, head and tested commit IDs,
 environment, exact commands, results and limits. Explain any revision gap.
 Name the AI tool, its contribution and outstanding human review, or say no AI
