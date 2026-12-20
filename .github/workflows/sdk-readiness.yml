@@ -18,12 +18,52 @@ concurrency:
   group: sdk-readiness-pilot
   cancel-in-progress: false
 jobs:
-  publish:
+  audit:
     if: >-
       github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' &&
       vars.SDK_READINESS_PILOT == 'enabled' &&
       (github.event_name == 'schedule' || (inputs.pr == '243' && github.actor == 'jscraik' && github.triggering_actor == github.actor)) &&
       github.run_attempt == 1 && vars.GOVERNANCE_APP_ID == '6231130'
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: governance-admin
+    outputs:
+      revision: ${{ steps.rule.outputs.revision }}
+    steps:
+      # Never check out or run repository code with the administrative credential.
+      - id: rule
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GOVERNANCE_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The pilot was created at this single history version. Even a
+          # reverted change requires review before this publisher may resume.
+          verify_pilot_version() {
+            gh api --hostname github.com --method GET 'repos/jscraik/skills-sdk/rulesets/30025738/history?per_page=2' |
+              jq -e 'type == "array" and length == 1 and .[0].version_id == 63712506' >/dev/null
+          }
+          verify_pilot_version
+          revision=$(gh api --hostname github.com --method GET repos/jscraik/skills-sdk/rulesets/30025738 |
+            jq -er 'select(.id == 30025738 and .source == "jscraik/skills-sdk"
+              and .enforcement == "active" and .bypass_actors == [])
+              | .updated_at | select(. == "2026-12-20T05:38:50.867+00:00")')
+          verify_pilot_version
+          printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: audit
+    # On audit failure the App must still be able to revoke a previous success.
+    if: >-
+      !cancelled() && (needs.audit.result == 'success' || needs.audit.result == 'failure') &&
+      github.repository == 'jscraik/.github' && github.ref == 'refs/heads/main' &&
+      vars.SDK_READINESS_PILOT == 'enabled' && github.run_attempt == 1 &&
+      vars.GOVERNANCE_APP_ID == '6231130' &&
+      (github.event_name == 'schedule' || (inputs.pr == '243' && github.actor == 'jscraik' && github.triggering_actor == github.actor))
+    permissions:
+      contents: read
+      statuses: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: governance-publisher
@@ -40,13 +80,13 @@ jobs:
           owner: jscraik
           repositories: skills-sdk
           permission-checks: write
-          permission-administration: read
-          permission-statuses: read
           permission-contents: read
           permission-pull-requests: read
       - run: python3 -B scripts/publish_sdk_readiness.py
         env:
           GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          SDK_STATUS_TOKEN: ${{ github.token }}
+          AUDIT_REVISION: ${{ needs.audit.result == 'success' && needs.audit.outputs.revision || '' }}
           APP_ID: ${{ vars.GOVERNANCE_APP_ID }}
           PR: ${{ inputs.pr }}
           GRANT: ${{ inputs.authorization }}

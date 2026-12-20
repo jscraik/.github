@@ -1,5 +1,6 @@
 """Read-only GitHub evidence collection for the isolated SDK pilot."""
 import json
+import os
 import subprocess
 from urllib.parse import quote
 
@@ -12,9 +13,14 @@ reviewThreads(first:100) { pageInfo { hasNextPage } nodes { isResolved } }
 }}}"""
 
 
-def github(*args):
+def github(*args, status=False):
+    env = os.environ.copy()
+    token = env.pop("SDK_STATUS_TOKEN", None)
+    if status and token is not None:
+        gate.require(bool(token), "missing status reader")
+        env["GH_TOKEN"] = token
     result = subprocess.run(["gh", "api", "--hostname", "github.com", *args],
-                            check=True, capture_output=True, timeout=45)
+                            check=True, capture_output=True, timeout=45, env=env)
     return json.loads(result.stdout)
 
 
@@ -99,13 +105,22 @@ def protection(rules):
     gate.require(checks["required_status_checks"] == [{"context": gate.CHECK, "integration_id": gate.APP}], "source")
 
 
-def ruleset():
+def ruleset(*, audited_revision=None):
     rules = get("rules/branches/" + quote(gate.BASE, safe=""))
     protection(rules)
     ids = {rule["ruleset_id"] for rule in rules}
     gate.require(len(ids) == 1, "multiple rulesets")
-    rule = get(f"rulesets/{ids.pop()}")
-    gate.require(rule["enforcement"] == "active" and rule["bypass_actors"] == [], "bypass")
+    rule_id = ids.pop()
+    gate.require(rule_id == 30025738, "unexpected pilot ruleset")
+    rule = get(f"rulesets/{rule_id}")
+    gate.require(rule["id"] == rule_id and rule["enforcement"] == "active", "inactive pilot")
+    if audited_revision is None:
+        gate.require(rule.get("bypass_actors") == [], "bypass")
+    else:
+        # GitHub hides the bypass list from the publisher. Match the exact
+        # version read by the protected audit job in this workflow run.
+        gate.require(bool(audited_revision) and rule["updated_at"] == audited_revision
+                     and rule.get("bypass_actors", []) == [], "missing or stale audit")
     gate.require(rule["conditions"] == {"ref_name": {"include": ["refs/heads/" + gate.BASE], "exclude": []}}, "scope")
     protection(rule["rules"])
     return rule["id"]
@@ -120,7 +135,7 @@ def check_runs(oid):
 
 def runs(oid):
     rows = check_runs(oid)
-    statuses = get(f"commits/{oid}/status?per_page=100")
+    statuses = github("--method", "GET", f"repos/{gate.REPO}/commits/{oid}/status?per_page=100", status=True)
     gate.require(statuses["total_count"] == len(statuses["statuses"]) < 100, "status overflow")
     gate.require(all(r["context"] != gate.CHECK for r in statuses["statuses"]), "ambiguous status")
     return rows
