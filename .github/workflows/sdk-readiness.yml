@@ -38,10 +38,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GOVERNANCE_ADMIN_TOKEN }}
         run: |
           set -euo pipefail
+          # The pilot was created at this single history version. Even a
+          # reverted change requires review before this publisher may resume.
+          verify_pilot_version() {
+            gh api --hostname github.com --method GET 'repos/jscraik/skills-sdk/rulesets/30025738/history?per_page=2' |
+              jq -e 'type == "array" and length == 1 and .[0].version_id == 63712506' >/dev/null
+          }
+          verify_pilot_version
           revision=$(gh api --hostname github.com --method GET repos/jscraik/skills-sdk/rulesets/30025738 |
             jq -er 'select(.id == 30025738 and .source == "jscraik/skills-sdk"
               and .enforcement == "active" and .bypass_actors == [])
-              | .updated_at | strings | select(test("^[0-9T:.+Z-]+$"))')
+              | .updated_at | select(. == "2026-12-20T05:38:50.867+00:00")')
+          verify_pilot_version
           printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
 
   publish:
