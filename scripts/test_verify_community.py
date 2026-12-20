@@ -51,10 +51,17 @@ class TemplateTests(unittest.TestCase):
     def test_shared(self):
         CHECK["template"](CHECK["DEFAULT"], True)
 
-    def test_cleanup_checks_policy_before_merge(self):
-        label = "I have verified the project's post-merge branch cleanup policy."
-        self.assertIn("- [ ] " + label, SOURCE)
-        self.assertEqual(CHECK["SHARED_TASKS"][-1], label)
+    def test_branch_cleanup_is_a_repository_setting_not_a_checkbox(self):
+        self.assertNotIn("cleanup", "".join(CHECK["SHARED_TASKS"]).lower())
+        self.assertEqual(CHECK["SHARED_TASKS"][-1],
+                         "I followed the project's PR body update rules, including its receipt-bound helper where required.")
+        self.assertEqual(len(re.findall(r"^- \[ \] ", SOURCE, flags=re.M)), len(CHECK["SHARED_TASKS"]))
+
+    def test_template_marks_advisory_fields(self):
+        comment = "Advisory during the rollout: PR structure, Evidence categories and PR artifacts may be omitted."
+        self.assertIn(comment, SOURCE)
+        for name in ("PR structure", "Evidence categories", "PR artifacts"):
+            self.assertIn(f"- {name}:", SOURCE)
 
     def test_only_local_overrides_can_omit_advisory_fields(self):
         with tempfile.TemporaryDirectory() as directory:

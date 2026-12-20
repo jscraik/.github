@@ -61,7 +61,6 @@ SHARED_TASKS = (
     'Required validation passed without a waiver or suppression.',
     'Private package source, generated receipts, and credentials are absent.',
     "I followed the project's PR body update rules, including its receipt-bound helper where required.",
-    "I have verified the project's post-merge branch cleanup policy.",
 )
 SDK_TASKS = (
     'The branch is dedicated to this change and is not `main`.',
