@@ -46,8 +46,7 @@ jobs:
                       then true else error("unexpected pilot history") end' >/dev/null
           }
           verify_pilot_version
-          # The history endpoint requires Administration write. Read the exact
-          # version, even when GitHub redacts bypass actors on the live view.
+          # Confirm the original version independently of the live rule.
           gh api --hostname github.com --method GET repos/jscraik/skills-sdk/rulesets/30025738/history/63712506 |
             jq -es 'if length != 1 or .[0].version_id != 63712506 then error("missing pilot version")
                     else .[0].state end |
@@ -61,7 +60,7 @@ jobs:
               if .id != 30025738 or .source != "jscraik/skills-sdk" or .target != "branch"
               then error("wrong live identity")
               elif .enforcement != "active" then error("inactive live rule")
-              elif has("bypass_actors") and .bypass_actors != [] then error("conflicting live bypass list")
+              elif .bypass_actors != [] then error("live bypass list missing or nonempty")
               elif (.updated_at | type) != "string" then error("missing revision")
               # History can lag the live rule. Accept only the audited instant.
               elif (.updated_at | test("^2026-12-20T05:38:50[.]8670*(Z|[+]00:00)\\z"))
