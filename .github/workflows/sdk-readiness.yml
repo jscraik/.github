@@ -42,13 +42,29 @@ jobs:
           # reverted change requires review before this publisher may resume.
           verify_pilot_version() {
             gh api --hostname github.com --method GET 'repos/jscraik/skills-sdk/rulesets/30025738/history?per_page=2' |
-              jq -e 'type == "array" and length == 1 and .[0].version_id == 63712506' >/dev/null
+              jq -es 'if length == 1 and (.[0] | type == "array" and length == 1) and .[0][0].version_id == 63712506
+                      then true else error("unexpected pilot history") end' >/dev/null
           }
           verify_pilot_version
+          # Confirm the original version independently of the live rule.
+          gh api --hostname github.com --method GET repos/jscraik/skills-sdk/rulesets/30025738/history/63712506 |
+            jq -es 'if length != 1 or .[0].version_id != 63712506 then error("missing pilot version")
+                    else .[0].state end |
+              if .id != 30025738 or .source != "jscraik/skills-sdk" or .target != "branch"
+              then error("wrong version identity")
+              elif .enforcement != "active" then error("inactive version")
+              elif .bypass_actors != [] then error("version bypass list missing or nonempty")
+              else true end' >/dev/null
           revision=$(gh api --hostname github.com --method GET repos/jscraik/skills-sdk/rulesets/30025738 |
-            jq -er 'select(.id == 30025738 and .source == "jscraik/skills-sdk"
-              and .enforcement == "active" and .bypass_actors == [])
-              | .updated_at | select(. == "2026-12-20T05:38:50.867+00:00")')
+            jq -ers 'if length != 1 then error("missing live rule") else .[0] end |
+              if .id != 30025738 or .source != "jscraik/skills-sdk" or .target != "branch"
+              then error("wrong live identity")
+              elif .enforcement != "active" then error("inactive live rule")
+              elif .bypass_actors != [] then error("live bypass list missing or nonempty")
+              elif (.updated_at | type) != "string" then error("missing revision")
+              # History can lag the live rule. Accept only the audited instant.
+              elif (.updated_at | test("^2026-12-20T05:38:50[.]8670*(Z|[+]00:00)\\z"))
+              then .updated_at else error("unexpected live revision") end')
           verify_pilot_version
           printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
 
