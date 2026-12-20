@@ -151,3 +151,61 @@ source App IDs from active rulesets. Classic branch protection check names and
 whether the checks passed on a PR are not included, and the report records
 `"classic_protection": "not_inspected"`. An empty check list is not proof that
 nothing is required. Keep the report private.
+
+## Replay review coverage locally
+
+Run `python3 -B scripts/governance.py --review-snapshot scripts/dots-review-audit.json`
+from the checkout. This local report never requests reviews, publishes checks,
+changes rules or decides merge eligibility. A successful exit means the report
+ran. Existing publisher and ruleset behaviour stays in effect.
+
+The [seven PRs](scripts/dots-review-audit.json) replay public observations
+with both providers selected for the pilot. This selection does not describe
+a GitHub approval requirement. The [isolated cases](scripts/dots-review-cases.json) retain selected public
+comment fields and markers at the recorded PR heads. Each isolates one
+provider. On #135 a skip supersedes earlier CodeRabbit coverage. On #136
+Codex failed on a different commit. On #130 Codex completed code review
+with unresolved findings. Their severity needs separate assessment.
+
+Replay the [later heads](scripts/dots-review-new-heads.json) with
+`python3 -B scripts/governance.py --review-snapshot scripts/dots-review-new-heads.json`.
+These snapshots preserve the 20 December 2026 observations at 17:26 UTC.
+On #141 a fresh comment review counted despite an open thread. On #142
+CodeRabbit skipped the new head, so its previous review no longer counted.
+A provider can update the same comment or check again on the same commit.
+
+For another replay, supply a JSON array from a trusted collector. Use one
+record per repository, target branch, PR and full head SHA. Local files
+cannot authenticate themselves. Refresh all observations after a push.
+
+- List required providers in `required_reviews` using `codex` and
+  `coderabbit`. Supply GitHub issue comment IDs, browser URLs, bot user
+  objects and bodies in `comments`. Include all relevant attempts.
+  Supplementary receipts and quota notices cannot establish completion.
+  Conflicting summaries stay unresolved. Only code review counts here.
+- Supply CodeRabbit runs in `rabbit_checks` with numeric App ID in `app`,
+  `head_sha`, `status`, `conclusion` and `title`. A skipped, failed or
+  pending run prevents coverage. Success alone cannot establish it.
+  CodeRabbit needs a structured reviewed marker matching the full head
+  and either a matching range or an authenticated `COMMENTED` submission
+  on that commit. Include the submission ID, browser URL, user, body,
+  state and commit ID in `reviews`. Set `review_inventory_head` only after
+  checking all review pages for that head. Without a verified maintainer
+  assessment, a human approval remains unverified. An inventory without
+  current human approvals reports `none`.
+- Supply the complete review thread counts as `threads` with `head`,
+  `open` and `total`. Dots requires resolution, so open conversations
+  block clearance. A request for changes on the current commit also keeps
+  findings open. Zero open threads alone cannot establish clearance.
+  A current unresolved provider flag leaves clearance unverified even
+  when the provider completed review. Stale flags do not clear findings.
+- Supply the effective named formal approval requirements for that branch
+  in `required_approvers` as an array of logins. A named findings-only bot
+  produces an incompatible rule. An empty list means no named requirements.
+  Omit the field when unknown. A generic approval count cannot identify a bot.
+- Supply independently verified `ci` (passed, pending, failed),
+  `blocking_findings` (open, clear) and `maintainer_approval` (approved,
+  pending, declined) records, each with `head` and `status`. Only use
+  approval from a verified human maintainer with `actor_type` set to `User`
+  and `verified_maintainer` set to true. Missing records remain unknown.
+  The replay does not fetch effective rules or infer any of these results.
