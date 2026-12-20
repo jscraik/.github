@@ -1,7 +1,9 @@
 """Exercise the shared template without modifying the working tree."""
 
+import json
 import re
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -90,17 +92,49 @@ class TemplateTests(unittest.TestCase):
             "base-contract/.github/PULL_REQUEST_TEMPLATE.md",
         ])
 
-    def test_checklist_skips_only_named_optional_controls(self):
+    EXEMPT = (
+        '<!-- {"checkboxId":"run-qa-agent"} --> Set up Verify and test this PR',
+        '<!-- {"checkboxId":"2708ad07-9f24-4260-9c11-7dc76a49f2e3"} --> <strong title="x">Autofix</strong> · y',
+        '<!-- {"checkboxId": "2708ad07-9f24-4260-9c11-7dc76a49f2e3", "radioGroupId": "utg-output-choice-group-1"} --> Create a new PR',
+        '<!-- {"checkboxId":"custom-finishing-touch:harness%20docs%20parity-create-pr"} --> harness docs parity',
+        '<!-- {"checkboxId":"e9bb8d72-00e8-4f67-9cb2-caf3b22574fe"} --> Trigger a manual review',
+        '<!-- {"checkboxId":"a-control-added-later"} --> Anything new',
+        "Run the slow suite (optional)",
+    )
+    ENFORCED = (
+        "Required validation passed without a waiver or suppression.",
+        "Set up Verify and test this PR",
+        'Merge now <!-- {"checkboxId":"run-qa-agent"} -->',
+        '<!-- {"checkboxId":"x"',
+        '<!-- {"checkboxId":""} --> Empty id',
+        '<!-- {"other":"run-qa-agent"} --> Different key',
+        "<!-- comment --> I reviewed the change",
+    )
+
+    def checklist_pattern(self):
         workflow = CHECK["ROOT"] / ".github/workflows/require-checklist.yml"
         step = CHECK["load"](workflow)["jobs"]["checklist"]["steps"][0]
-        pattern = re.compile(step["with"]["skipDescriptionRegex"])
-        verify = '<!-- {"checkboxId":"run-qa-agent"} --> Set up Verify and test this PR'
-        self.assertTrue(pattern.search(verify))
-        for line in (verify + " now", "Set up Verify and test this PR",
-                     '<!-- {"checkboxId":"run-qa-agent"} --> Merge without review',
-                     "Required validation passed without a waiver or suppression."):
-            with self.subTest(line=line):
+        return step["with"]["skipDescriptionRegex"]
+
+    def test_checklist_exempts_only_marked_or_optional_items(self):
+        pattern = re.compile(self.checklist_pattern())
+        for line in self.EXEMPT:
+            with self.subTest(exempt=line):
+                self.assertTrue(pattern.search(line))
+        for line in self.ENFORCED:
+            with self.subTest(enforced=line):
                 self.assertFalse(pattern.search(line))
+
+    @unittest.skipUnless(shutil.which("node"), "node is needed to run the action's JavaScript regex")
+    def test_checklist_pattern_behaves_the_same_in_javascript(self):
+        # The action runs new RegExp(pattern, flags).test(item.text), with no flags by default.
+        script = "const [p, lines] = [process.argv[1], JSON.parse(process.argv[2])];" \
+                 "console.log(JSON.stringify(lines.map(l => new RegExp(p, '').test(l))));"
+        lines = list(self.EXEMPT + self.ENFORCED)
+        result = subprocess.run(["node", "-e", script, self.checklist_pattern(), json.dumps(lines)],
+                                capture_output=True, text=True, check=True, timeout=30)
+        self.assertEqual(json.loads(result.stdout),
+                         [True] * len(self.EXEMPT) + [False] * len(self.ENFORCED))
 
     def test_reject_drift(self):
         cases = [
@@ -212,12 +246,50 @@ class DescriptionTests(unittest.TestCase):
             VERIFY(SOURCE, body, HEAD, BASE)
         VERIFY(SOURCE, body.replace(command, command + " → fail"), HEAD, BASE)
 
+    def test_unavailable_reviews_are_accepted_but_not_blank(self):
+        for field, value in (("CodeRabbit", "Unavailable: usage limit reached"),
+                             ("Codex", "Unavailable: not enabled for this repository")):
+            with self.subTest(field=field):
+                body = example().replace(f"{field}: Checked the guide", f"{field}: {value}")
+                self.assertIn(value, body)
+                VERIFY(SOURCE, body, HEAD, BASE)
+                with self.assertRaises(ValueError):
+                    VERIFY(SOURCE, body.replace(value, "TBD"), HEAD, BASE)
+
     def test_tested_revision_gap(self):
         body = example().replace(HEAD + " Linux", BASE + " Linux")
         for suffix in ("", " Gap:", " Gap: TBD"):
             with self.assertRaises(ValueError):
                 VERIFY(SOURCE, body.replace("Linux", "Linux" + suffix), HEAD, BASE)
         VERIFY(SOURCE, body.replace("Linux", "Linux Gap: Only the README changed"), HEAD, BASE)
+
+    def failure(self, body):
+        with self.assertRaises(ValueError) as caught:
+            VERIFY(SOURCE, body, HEAD, BASE)
+        return str(caught.exception)
+
+    def test_names_unticked_readiness_items(self):
+        body = example().replace("- [x] Private package", "- [ ] Private package")
+        message = self.failure(body)
+        self.assertIn("unticked", message)
+        self.assertIn('"Private package source, generated receipts, and credentials are absent."', message)
+        self.assertNotIn("Core, provider", message)
+
+    def test_names_changed_missing_and_extra_readiness_items(self):
+        changed = self.failure(example().replace("- [x] Core, provider", "- [x] Different, provider"))
+        self.assertIn('item 2 should be "Core, provider, runtime, and distribution claims are separated."', changed)
+        self.assertIn('found "Different, provider', changed)
+        last = [line for line in example().splitlines() if line.startswith("- [x] ")][-1]
+        self.assertIn("which is missing", self.failure(example().replace(last + "\n", "").replace(last, "")))
+        self.assertIn('remove extra item "Another"', self.failure(example().rstrip() + "\n- [x] Another\n"))
+
+    def test_reports_independent_failures_together(self):
+        body = example().replace("Head SHA: " + HEAD, "Head SHA: " + BASE)
+        body = body.replace("- [x] Core", "- [ ] Core").replace("→ pass", "→ pending")
+        message = self.failure(body)
+        for expected in ("unticked", "Refresh Head SHA for this PR", "Record pass, fail, blocked or not run"):
+            self.assertIn(expected, message)
+        self.assertNotIn("Refresh Base SHA", message)
 
     def test_reject_incomplete_evidence(self):
         cases = [
