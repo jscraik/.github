@@ -5,7 +5,10 @@ import re
 import sys
 from pathlib import Path
 
-import yaml
+try:
+    import yaml
+except ModuleNotFoundError:
+    sys.exit("PyYAML 6 is required: python3 -m pip install 'PyYAML>=6,<7' (see CONTRIBUTING.md)")
 
 from verify_pr import ADVISORY, FIELD, sections, visible_markdown
 

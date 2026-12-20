@@ -62,7 +62,8 @@ def inspect(repository, branch, read=get):
         raise ValueError("Branch moved during observation")
     if after["protected"] != result["protected"]:
         raise ValueError("Protection changed during observation")
-    return {"repository": repository, "branch": branch, **result}
+    # Classic branch protection is not read, so an empty check list is not proof of none.
+    return {"repository": repository, "branch": branch, "classic_protection": "not_inspected", **result}
 
 
 def main():

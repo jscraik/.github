@@ -170,7 +170,9 @@ python3 -B scripts/verify_governance_branch.py OWNER/REPO BRANCH
 Use an authenticated GitHub CLI session. The report shows the observed branch
 tip, whether GitHub marks the branch protected, and required check names and
 source App IDs from active rulesets. Classic branch protection check names and
-whether the checks passed on a PR are not included. Keep the report private.
+whether the checks passed on a PR are not included, and the report says so with
+`"classic_protection": "not_inspected"`: an empty check list is not proof that
+nothing is required. Keep the report private.
 
 1. Run **Shared branch governance** in `publish` mode. Check a non-draft
    same-repository PR. Require successful CI and clean Codex and CodeRabbit

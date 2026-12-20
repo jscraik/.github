@@ -5,6 +5,7 @@ import re
 import runpy
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -198,6 +199,18 @@ def example():
     values = {"Head SHA": HEAD, "Base SHA": BASE, "Tested SHA and environment": HEAD + " Linux",
               "Command": "`python3 scripts/verify-community.py` → pass"}
     return re.sub(r"^- ([^:\n]+):$", lambda m: m[0] + " " + values.get(m[1], "Checked the guide"), text, flags=re.M)
+
+
+class DependencyTests(unittest.TestCase):
+    def test_missing_pyyaml_gets_an_install_hint(self):
+        script = Path(__file__).with_name("verify-community.py")
+        code = ("import runpy, sys; sys.modules['yaml'] = None; "
+                f"runpy.run_path({str(script)!r}, run_name='__main__')")
+        result = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("PyYAML 6 is required", result.stderr)
+        self.assertIn("CONTRIBUTING.md", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
 
 
 class DescriptionTests(unittest.TestCase):
