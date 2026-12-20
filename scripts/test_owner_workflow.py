@@ -30,6 +30,32 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(env["GOVERNANCE_OWNER"], "${{ inputs.owner }}")
             self.assertEqual(env["GOVERNANCE_REPOSITORY_IDS"], "${{ secrets.ORG_REPOSITORY_IDS }}")
 
+    def test_scheduled_apply_requires_the_owners_rollout(self):
+        path = Path(__file__).resolve().parents[1] / ".github/workflows/organization-governance.yml"
+        jobs = yaml.safe_load(path.read_text())["jobs"]
+        for owner in ("brainwav", "college"):
+            with self.subTest(owner=owner):
+                inputs = jobs[owner]["with"]
+                rollout = f"vars.{owner.upper()}_ROLLOUT"
+                self.assertEqual(inputs["rollout"], "${{ " + rollout + " || 'pilot' }}")
+                self.assertEqual(inputs["mode"], "${{ inputs.mode || (" + rollout +
+                                 " == 'enabled' && 'apply' || 'publish') }}")
+
+    def test_verify_can_skip_publication_but_apply_requires_success(self):
+        jobs = self.owner_jobs()
+        self.assertTrue(jobs["publish"]["if"].endswith("(inputs.mode == 'publish' || inputs.mode == 'apply')"))
+        condition = " ".join(jobs["rules"]["if"].split())
+        self.assertTrue(condition.startswith(
+            "!cancelled() && (inputs.mode == 'verify' || needs.publish.result == 'success') && "))
+        self.assertTrue(condition.endswith(" && (inputs.mode == 'verify' || inputs.mode == 'apply')"))
+
+    def test_rules_receive_proofs_from_the_owner_publisher(self):
+        jobs = self.owner_jobs()
+        self.assertEqual(jobs["publish"]["outputs"]["proofs"], "${{ steps.audit.outputs.proofs }}")
+        rules = jobs["rules"]["steps"][-1]
+        self.assertIn("reconcile_governance.py", rules["run"])
+        self.assertEqual(rules["env"]["PROOFS"], "${{ needs.publish.outputs.proofs }}")
+
     def test_only_required_settings_are_checked(self):
         jobs = self.owner_jobs()
         common = {"APP_ID", "PILOT_ID", "CI_PROFILES", "REPOSITORY_IDS"}
