@@ -198,6 +198,16 @@ class DescriptionTests(unittest.TestCase):
             VERIFY(SOURCE, body, HEAD, BASE)
         VERIFY(SOURCE, body.replace(command, command + " → fail"), HEAD, BASE)
 
+    def test_unavailable_reviews_are_accepted_but_not_blank(self):
+        for field, value in (("CodeRabbit", "Unavailable: usage limit reached"),
+                             ("Codex", "Unavailable: not enabled for this repository")):
+            with self.subTest(field=field):
+                body = example().replace(f"{field}: Checked the guide", f"{field}: {value}")
+                self.assertIn(value, body)
+                VERIFY(SOURCE, body, HEAD, BASE)
+                with self.assertRaises(ValueError):
+                    VERIFY(SOURCE, body.replace(value, "TBD"), HEAD, BASE)
+
     def test_tested_revision_gap(self):
         body = example().replace(HEAD + " Linux", BASE + " Linux")
         for suffix in ("", " Gap:", " Gap: TBD"):

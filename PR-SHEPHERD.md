@@ -24,7 +24,20 @@ Leave the number unassigned until the PR exists.
 5. **Readiness** — Give separate creation and update results on one line.
    Record any required helper's result. Link open threads, name each owner
    and say what would close each thread. If none remain, say what you checked.
-   For pending checks, give the current status and next step.
+   For pending checks, give the current status and next step. For
+   **CodeRabbit** and **Codex**, say what happened: `Reviewed <full SHA>: no
+   findings`, `Reviewed <full SHA>: <n> open, <link>`, `Pending: requested <date>`
+   or `Unavailable: <reason>`. See [Reviews that did not run](#reviews-that-did-not-run).
+
+## Reviews that did not run
+
+A reviewer can fail to run, for example because of a usage limit, an outage or
+because it isn't enabled. Don't leave **Pending** on a review that failed, and
+don't report it as a pass. Write `Unavailable: <reason>` on that reviewer's
+**Readiness** line. It means no review took place. It neither passes nor blocks
+the PR on its own. Under **Independent review and approvals**, name who covers
+the gap. When the reviewer works again, re-request it and replace the line with
+the result for the current head.
 
 ## Completing the description
 
