@@ -94,11 +94,14 @@ def rabbit(subject, body):
     commit = state["sourceCommitId"]
     bots.require(state["kind"] == "reviewed" and state["coveredCommitId"] == commit,
                  "unconfirmed CodeRabbit coverage")
-    ranges = re.findall(r"Reviewing files that changed from the base of the PR and between "
-                        r"[0-9a-f]{40} and ([0-9a-f]{40})\.", body)
     result = {"outcome": "completed", "commit": commit}
-    if ranges or "Reviewing files that changed" in body:
-        bots.require(ranges == [commit], "contradictory review range")
+    if "Reviewing files that changed" in body:
+        base = subject["base"]
+        bots.require(SHA.fullmatch(base), "invalid PR base")
+        span = f"Reviewing files that changed from the base of the PR and between {base} and {commit}."
+        lines = [line.removeprefix("> ") for line in body.splitlines()]
+        bots.require(body.count("Reviewing files that changed") == 1 and span in lines,
+                     "contradictory review range")
     elif commit == subject["head"]:
         result["submission"] = rabbit_review(subject, commit)
     else:
@@ -159,6 +162,8 @@ def coverage(subject):
     providers = subject.get("required_reviews", [])
     if not isinstance(providers, list) or not all(isinstance(p, str) and p.strip() for p in providers):
         return {"status": "unresolved", "reviews": {}, "reason": "invalid required reviews"}
+    if len(set(providers)) != len(providers):
+        return {"status": "unresolved", "reviews": {}, "reason": "duplicate required reviews"}
     reviews = {name: review(subject, name) for name in providers}
     covered = bool(reviews) and all(
         row["outcome"] == "completed" and row.get("revision") == "current"

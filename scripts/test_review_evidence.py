@@ -80,12 +80,32 @@ class ReviewEvidenceTests(unittest.TestCase):
         self.assertEqual(governance.review_report(self.subject)["maintainer_approval"], "unverified")
 
     def test_rabbit_requires_matching_range(self):
+        self.skip["base"] = "50b0f49330fbc091312200e0a1814d393c84c1d4"
         comment = self.skip["comments"][0]
         comment["body"] = comment["body"].replace("> ## Review skipped", "")
         self.assertEqual(self.coverage(self.skip)["status"], "unresolved")
-        old = "50b0f49330fbc091312200e0a1814d393c84c1d4"
+        old = self.skip["base"]
         comment["body"] = comment["body"].replace('"' + old + '"', '"' + self.skip["head"] + '"')
         self.assertEqual(self.coverage(self.skip)["status"], "covered")
+
+    def test_range_requires_independent_base_and_head(self):
+        comment = self.skip["comments"][0]
+        start = "50b0f49330fbc091312200e0a1814d393c84c1d4"
+        body = comment["body"].replace("> ## Review skipped", "").replace(
+            f'"{start}"', f'"{self.skip["head"]}"')
+        comment["body"] = body
+        self.assertEqual(self.coverage(self.skip)["status"], "unresolved")
+        self.skip["base"] = "a" * 40
+        self.assertEqual(self.coverage(self.skip)["status"], "unresolved")
+        self.skip["base"] = start
+        comment["body"] = body.replace(f'and {self.skip["head"]}.', f'and {start}.')
+        self.assertEqual(self.coverage(self.skip)["status"], "unresolved")
+
+    def test_duplicate_provider_cannot_share_one_observation(self):
+        self.subject["required_reviews"] = ["codex", "codex"]
+        result = self.coverage()
+        self.assertEqual(result["status"], "unresolved")
+        self.assertEqual(result["reason"], "duplicate required reviews")
 
     def test_limits_are_unresolved(self):
         self.comment["body"] = "You have reached your Codex usage limits for code reviews."
@@ -298,6 +318,18 @@ class DotsAuditTests(unittest.TestCase):
             report = governance.review_report(case)
             self.assertEqual(report["blocking_findings"], expected)
             self.assertNotEqual(report["maintainer_approval"], "approved")
+
+    def test_push_does_not_dismiss_an_outstanding_request(self):
+        case = self.cases[141]
+        case["blocking_findings"] = dict(head=case["head"], status="clear")
+        reviewer = dict(id=7, type="User", login="reviewer")
+        request = dict(state="CHANGES_REQUESTED", commit_id="a" * 40, user=reviewer)
+        case["reviews"].append(request)
+        self.assertEqual(governance.review_report(case)["blocking_findings"], "open")
+        case["reviews"].append(dict(request, state="APPROVED", commit_id=case["head"]))
+        report = governance.review_report(case)
+        self.assertEqual(report["blocking_findings"], "clear")
+        self.assertEqual(report["maintainer_approval"], "unverified")
 
     def test_clearance_requires_complete_current_thread_counts(self):
         case = self.cases[141]

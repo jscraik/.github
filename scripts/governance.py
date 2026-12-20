@@ -224,14 +224,13 @@ def observed(subject, field, allowed):
 def changes_requested(subject):
     pending = set()
     for row in subject.get("reviews", []):
-        if row["commit_id"] != subject["head"]:
-            continue
         reviewer = (row.get("user") or {}).get("id")
         if row["state"] == "CHANGES_REQUESTED":
             if type(reviewer) is not int or reviewer <= 0:
                 return True
             pending.add(reviewer)
-        elif row["state"] == "APPROVED" and type(reviewer) is int:
+        elif (row["state"] == "APPROVED" and row["commit_id"] == subject["head"]
+              and type(reviewer) is int):
             pending.discard(reviewer)
     return bool(pending)
 

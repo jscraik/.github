@@ -12,6 +12,7 @@ on:
       - .github/workflows/governance-owner.yml
       - .github/workflows/stack-merge.yml
       - scripts/governance.py
+      - scripts/sync_labels.py
       - scripts/review_evidence.py
       - scripts/sdk_policy/hosted_bot_reviews.py
       - scripts/test_review_evidence.py

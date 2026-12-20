@@ -178,8 +178,9 @@ For another replay, supply a JSON array from a trusted collector. Use one
 record per repository, target branch, PR and full head SHA. Local files
 cannot authenticate themselves. Refresh all observations after a push.
 
-- List required providers in `required_reviews` using `codex` and
-  `coderabbit`. Supply GitHub issue comment IDs, browser URLs, bot user
+- List each required provider once in `required_reviews` using `codex` and
+  `coderabbit`. Duplicate names leave coverage unresolved.
+  Supply GitHub issue comment IDs, browser URLs, bot user
   objects and bodies in `comments`. Include all relevant attempts.
   Supplementary receipts and quota notices cannot establish completion.
   Conflicting summaries stay unresolved. Only code review counts here.
@@ -191,7 +192,9 @@ cannot authenticate themselves. Refresh all observations after a push.
   Success alone cannot establish it.
   CodeRabbit needs a structured reviewed marker matching the full head
   and either a matching range or an authenticated `COMMENTED` submission
-  on that commit. Include the submission ID, browser URL, user, body,
+  on that commit. For a textual range, record the full PR base SHA from
+  GitHub in `base` at collection time. Both endpoints must match `base`
+  and `head`. Include the submission ID, browser URL, user, body,
   state and commit ID in `reviews`, oldest first. For submission evidence,
   supply a successful run. If supplying run times, include both `started_at`
   and `completed_at` and each submission's `submitted_at` with time zones.
@@ -203,8 +206,8 @@ cannot authenticate themselves. Refresh all observations after a push.
 - Supply the complete review thread counts as `threads` with `head`,
   `open` and `total`. Dots requires resolution, so open conversations
   block clearance. Missing or inconsistent counts cannot establish clearance.
-  A request for changes stays open until dismissed or superseded by an
-  approval from the same numeric reviewer ID on the same head. This does
+  A request for changes survives a push until dismissed or superseded by an
+  approval from the same numeric reviewer ID on the current head. This does
   not verify maintainer authority. Zero open threads alone cannot establish clearance.
   A current unresolved provider flag leaves clearance unverified even
   when the provider completed review. Stale flags do not clear findings.
