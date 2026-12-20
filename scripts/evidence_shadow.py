@@ -27,7 +27,7 @@ def repository(repo):
         ["gh", "api", "repos/" + repo], stderr=subprocess.PIPE, timeout=30))
 
 
-def snapshot(repo, number):
+def collect(repo, number):
     info = repository(repo)
     require(info["full_name"] == repo and info["owner"]["login"] == OWNER)
     path = f"pulls/{number}"
@@ -40,6 +40,7 @@ def snapshot(repo, number):
     categories = [tag.strip() for tag in values["Evidence categories"].split(",")]
     stack = shared.native_stack(repo, number)
     rows = shared.api(repo, path + "/artifacts?commit_oid=current", True)
+    artifacts = []
     items = {}
     for row in rows:
         if not row["name"].startswith("pr-evidence-"):
@@ -47,9 +48,11 @@ def snapshot(repo, number):
         item = shared.parse_artifact(repo, number, row)
         require(row["commit_oid"] == pr["head"]["sha"])
         require(row["creator"]["login"] == item["publisher"])
+        require(str(row["id"]) not in items)
+        artifacts.append(item)
         items[str(row["id"])] = dict(digest=shared.digest(item), publisher=item["publisher"],
                                      updated=row["updated_at"], reports=sorted(item["reports"]))
-    return dict(repository=repo, repository_id=info["id"], pr_number=number,
+    subject = dict(repository=repo, repository_id=info["id"], pr_number=number,
                 head_sha=pr["head"]["sha"], comparison_base_sha=pr["base"]["sha"],
                 refs=[pr[k]["ref"] for k in ("head", "base")],
                 body=hashlib.sha256(pr["body"].encode()).hexdigest(),
@@ -57,6 +60,11 @@ def snapshot(repo, number):
                 validator=hashlib.sha256(Path(shared.__file__).read_bytes()).hexdigest(),
                 structure=values["PR structure"].partition(" ")[0], categories=categories,
                 stack=stack, artifacts=items, author=pr["user"]["login"])
+    return subject, artifacts, values["PR structure"].partition(" ")[2]
+
+
+def snapshot(repo, number):
+    return collect(repo, number)[0]
 
 
 def signed_review(repo, number):
@@ -150,12 +158,16 @@ def binding(subject, review):
 
 
 def evaluate(repo, number, expected_head):
-    before = snapshot(repo, number)
+    before, artifacts, reason = collect(repo, number)
     require(before["head_sha"] == expected_head)
     receipt = signed_review(repo, number)
     proof = binding(before, receipt[1])
-    outcome, action = shared.github(repo, number, proof)
-    require(snapshot(repo, number) == before and signed_review(repo, number) == receipt)
+    # Validate the same current-head rows that were bound into the signed subject.
+    after = snapshot(repo, number)
+    require(after == before and signed_review(repo, number) == receipt)
+    outcome, action = shared.decide(dict(
+        proof, operation="evidence", provider="verified", reason=reason, artifacts=artifacts,
+        final_head=after["head_sha"], final_base=after["comparison_base_sha"]))
     require(binding(before, receipt[1]) == proof)
     if outcome == "accepted" and receipt[1]["audience"] == "sole_owner":
         action = "owner_decode_verified"

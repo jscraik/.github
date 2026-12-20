@@ -94,9 +94,40 @@ class Shadow(unittest.TestCase):
         with self.assertRaises(ValueError):
             read()
 
+    def test_refresh_uses_only_bound_current_artifacts(self):
+        repo = self.subject["repository"]
+        self.info["full_name"] = repo
+        current = dict(id=9, name="pr-evidence-demo", commit_oid="a"*40,
+                       creator=dict(login=s.OWNER), updated_at="today")
+        old = dict(current, id=8, commit_oid="c"*40)
+        pr = dict(state="open", number=6, user=dict(login=s.OWNER),
+                  head=dict(sha="a"*40, ref="feature"), base=dict(sha="b"*40, ref="main"),
+                  body="## Summary\n\n## Impact and risk\n\n## Evidence\n- PR structure: independent\n"
+                       "- Evidence categories: interactive_feature\n- PR artifacts: 9\n\n## Reviewer focus\n\n## Readiness\n")
+        def api(repo, path, many=False):
+            if path == "pulls/6":
+                return pr
+            if path.startswith("collaborators"):
+                return [dict(login=s.OWNER)]
+            return [current] if path == "pulls/6/artifacts?commit_oid=current" else [old, current]
+
+        s.shared.api.side_effect = api
+        item = dict(id=9, publisher=s.OWNER, reports={"demo": {}})
+        with patch.object(s.shared, "native_stack", return_value=None), \
+                patch.object(s.shared, "parse_artifact", return_value=item), \
+                patch.object(s, "readback", return_value=["d"*64]), \
+                patch.object(s.shared, "decide", return_value=("accepted", "demo")) as decide:
+            self.review["subject"] = s.shared.digest(s.snapshot(repo, 6))
+            with patch.object(s, "signed_review", return_value=("sha", self.review)):
+                self.assertEqual(s.evaluate(repo, 6, "a"*40), ("accepted", "owner_decode_verified"))
+            self.assertEqual(decide.call_args.args[0]["artifacts"], [item])
+            current["commit_oid"] = "c"*40
+            with self.assertRaises(ValueError):
+                s.snapshot(repo, 6)
+
     def test_changed_after_validation(self):
         with patch.object(s, "readback", return_value=["d"*64]), \
-                patch.object(s, "snapshot", side_effect=[self.subject, {}]), \
+                patch.object(s, "collect", side_effect=[(self.subject, [], ""), ({}, [], "")]), \
                 patch.object(s, "signed_review", return_value=("sha", self.review)), \
                 patch.object(s.shared, "github", return_value=("accepted", "demo")):
             with self.assertRaises(ValueError):
