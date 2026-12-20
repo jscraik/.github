@@ -36,6 +36,19 @@ class ReviewEvidenceTests(unittest.TestCase):
             self.assertEqual(report[key], "unknown")
         self.assertNotIn("merge", report)
 
+    def test_ambiguous_events_retain_current_findings(self):
+        head = self.subject["head"]
+        self.subject["blocking_findings"] = dict(head=head, status="clear")
+        duplicate = dict(self.comment, id=self.comment["id"] + 1)
+        duplicate["url"] = self.comment["url"].split("#")[0] + f"#issuecomment-{duplicate['id']}"
+        duplicate["body"] = duplicate["body"].replace(head, "a" * 40)
+        self.subject["comments"].append(duplicate)
+        report = governance.review_report(self.subject)
+        self.assertEqual(report["review_coverage"]["status"], "unresolved")
+        self.assertEqual(report["blocking_findings"], "unverified")
+        self.comment["body"] = self.comment["body"].replace(head, "b" * 40)
+        self.assertEqual(governance.review_report(self.subject)["blocking_findings"], "clear")
+
     def test_independent_lanes(self):
         head = self.subject["head"]
         self.subject.update(ci=dict(head=head, status="failed"),
@@ -122,6 +135,54 @@ class DotsAuditTests(unittest.TestCase):
         self.assertEqual(report["ci"], "pending")
         case["reviews"] = self.cases[141]["reviews"]
         self.assertEqual(governance.review_report(case)["review_coverage"]["status"], "unresolved")
+
+    def test_run_window_identifies_submission_without_bypassing_validation(self):
+        case = self.later[141]
+        selected = case["reviews"][0]
+        other = dict(selected, id=selected["id"] + 1, url="wrong")
+        case["reviews"].insert(0, other)
+        run = case["rabbit_checks"][0]
+        run.update(started_at="2026-12-20T17:00:00Z", completed_at="2026-12-20T17:02:00Z")
+        selected["submitted_at"] = "2026-12-20T17:01:00Z"
+        self.assertEqual(governance.review_report(case)["review_coverage"]["status"], "unresolved")
+        other["submitted_at"] = "2026-12-20T16:59:00Z"
+        result = governance.review_report(case)["review_coverage"]
+        self.assertEqual(result["status"], "covered")
+        self.assertEqual(result["reviews"]["coderabbit"]["submission"], selected["url"])
+        for key, invalid in (("url", "wrong"), ("body", "missing envelope")):
+            original = selected[key]
+            selected[key] = invalid
+            self.assertEqual(governance.review_report(case)["review_coverage"]["status"], "unresolved")
+            selected[key] = original
+        other["submitted_at"] = selected["submitted_at"]
+        self.assertEqual(governance.review_report(case)["review_coverage"]["status"], "unresolved")
+
+    def test_status_phrases_in_review_prose_are_not_notices(self):
+        case = self.later[141]
+        comment = case["comments"][1]
+        comment["body"] += ("\nThe docs quote 'review skipped', 'review in progress', 'review failed', "
+                            "'rate limited by coderabbit.ai', and 'included review limit'.")
+        result = governance.review_report(case)["review_coverage"]
+        self.assertEqual(result["status"], "covered")
+        self.assertEqual(result["reviews"]["coderabbit"]["submission"], case["reviews"][0]["url"])
+        case["rabbit_checks"] = []
+        self.assertEqual(governance.review_report(case)["review_coverage"]["status"], "unresolved")
+
+    def test_dedicated_status_notices_cannot_establish_coverage(self):
+        case = self.later[141]
+        comment = case["comments"][1]
+        envelope, body = comment["body"].split("\n", 1)
+        for notice, outcome in (
+            ("> ## Review skipped", "skipped"),
+            ("> ## Review in progress", "pending"),
+            ("> ## Review failed", "failed"),
+            ("<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->", "limited"),
+        ):
+            with self.subTest(outcome=outcome):
+                comment["body"] = f"{envelope}\n{notice}\n{body}"
+                result = governance.review_report(case)["review_coverage"]
+                self.assertEqual(result["status"], "unresolved")
+                self.assertEqual(result["reviews"]["coderabbit"]["outcome"], outcome)
 
     def test_142_skip_drops_previous_coverage_even_with_resolved_threads(self):
         case = self.later[142]

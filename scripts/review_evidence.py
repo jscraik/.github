@@ -8,6 +8,16 @@ PROVIDERS = {"codex": bots.CODEX, "coderabbit": bots.RABBIT}
 SHA = re.compile("[0-9a-f]{40}")
 CODEX = "<!-- codex-pull-request-review-summary -->"
 RABBIT = "<!-- coderabbit-ai-generated:v1 -->"
+RABBIT_SUMMARY = "<!-- This is an auto-generated comment: summarize by coderabbit.ai -->"
+RABBIT_REPLY = "<!-- This is an auto-generated reply by CodeRabbit -->"
+RABBIT_STATUSES = {
+    "> ## review skipped": "skipped",
+    "> ## review in progress": "pending",
+    "> ## review failed": "failed",
+    "<!-- this is an auto-generated comment: review in progress by coderabbit.ai -->": "pending",
+    "<!-- this is an auto-generated comment: review failed by coderabbit.ai -->": "failed",
+    "<!-- this is an auto-generated comment: rate limited by coderabbit.ai -->": "limited",
+}
 
 
 def codex(body):
@@ -29,8 +39,15 @@ def rabbit_review(subject, commit):
     prefix = f"https://github.com/{subject['repository']}/pull/{subject['pr']}#pullrequestreview-"
     matches = [r for r in subject.get("reviews", []) if r["user"]["login"] == bots.RABBIT
                and r["commit_id"] == commit and r["state"] == "COMMENTED"]
+    for row in matches:
+        bots.actor(row, bots.RABBIT)
+    # review() has already rejected unsuccessful and untrusted runs.
+    run = bots.one(subject.get("rabbit_checks", []), "CodeRabbit run")
+    if run.get("started_at") and run.get("completed_at") and all(r.get("submitted_at") for r in matches):
+        start = bots.timestamp(run, "started_at")
+        end = bots.timestamp(run, "completed_at")
+        matches = [r for r in matches if start <= bots.timestamp(r, "submitted_at") <= end]
     row = bots.one(matches, "CodeRabbit submission")
-    bots.actor(row, bots.RABBIT)
     bots.require(row["url"] == prefix + str(row["id"]), "wrong review subject")
     bots.require(row["body"].splitlines()[:1] == [RABBIT], "missing review envelope")
     return row["url"]
@@ -51,14 +68,22 @@ def rabbit_run(subject):
 
 
 def rabbit(subject, body):
-    if "review skipped" in body.lower():
-        return {"outcome": "skipped"}
-    if "review in progress" in body.lower():
-        return {"outcome": "pending"}
-    if "review failed" in body.lower():
-        return {"outcome": "failed"}
+    # Provider notices lead the comment, before any review prose or quoted examples.
+    preamble = [line for line in body.splitlines()[1:] if line.strip()]
+    if preamble[:1] == [RABBIT_SUMMARY]:
+        preamble = preamble[1:]
+    if preamble:
+        status = RABBIT_STATUSES.get(preamble[0].lower())
+        if status:
+            return {"outcome": status}
+        # The replay also retains a truncated form of the quota reply.
+        if (preamble[0] == RABBIT_REPLY and len(preamble) > 1
+                and preamble[1].startswith("Your included review limit is currently reache")):
+            return {"outcome": "limited"}
     if "final_review_risk_coverage:" not in body:
-        return {"outcome": "paused" if "> ## Reviews paused" in body else "no review marker"}
+        paused = ("<!-- This is an auto-generated comment: review paused by coderabbit.ai -->",
+                  "> ## Reviews paused")
+        return {"outcome": "paused" if preamble and preamble[0] in paused else "no review marker"}
     state = bots.metadata(body, "final_review_risk_coverage:")
     commit = state["sourceCommitId"]
     bots.require(state["kind"] == "reviewed" and state["coveredCommitId"] == commit,
@@ -82,8 +107,6 @@ def interpret(subject, provider, body):
         if body.startswith(CODEX + "\n"):
             return codex(body)
     if provider == "coderabbit" and body.startswith(RABBIT + "\n"):
-        if "rate limited by coderabbit.ai" in body or "included review limit" in body.lower():
-            return {"outcome": "limited"}
         return rabbit(subject, body)
     return {"outcome": "no review marker"}
 

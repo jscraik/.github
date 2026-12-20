@@ -232,7 +232,7 @@ def findings(subject, coverage):
     if threads.get("open", 0) > 0 or status == "open":
         return "open"
     if any(row.get("unresolved_findings") is True and row.get("revision") == "current"
-           for row in coverage["reviews"].values()):
+           for result in coverage["reviews"].values() for row in (result, *result.get("events", ()))):
         return "unverified"
     return status
 
