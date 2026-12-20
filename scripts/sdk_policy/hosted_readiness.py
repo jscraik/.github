@@ -115,18 +115,21 @@ def check_summary(body, head):
             require(lane[flag] is False or (name == "security_review" and lane[flag] is None), "findings")
 
 
-def assessment(s, before, after, reviews, threads):
+def assessment(s, before, after, reviews, threads, providers=None):
     require(threads["pageInfo"]["hasNextPage"] is False, "incomplete threads")
     require(all(t["isResolved"] is True for t in threads["nodes"]), "open thread")
     policy = risk(before, after)
     ids = clearance(reviews, s["head"])
+    if providers is not None:
+        require(set(providers) == BOTS, "unexpected provider")
+        ids.update(providers)
     return {"reviews": ids, "risk": policy["risk_tier"], "required": policy["required_bot_review_count"]}
 
 
-def receipt(s, grant, before, after, reviews, threads, run):
+def receipt(s, grant, before, after, reviews, threads, run, providers=None):
     require(grant == authorization(s), "missing or stale authorization")
     require(isinstance(run, str) and re.fullmatch("[1-9][0-9]*", run), "workflow run")
-    report = assessment(s, before, after, reviews, threads)
+    report = assessment(s, before, after, reviews, threads, providers)
     require(len(report["reviews"]) >= report["required"], "review quorum")
     return {"schema": "hosted-readiness/v2", "subject": s, "authorization": grant,
             **report, "run": run, "result": "pass", "merge_authorized": False}

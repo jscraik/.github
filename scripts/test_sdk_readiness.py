@@ -1,11 +1,59 @@
 """Offline publication and revocation tests."""
+import json
 import unittest
 from unittest.mock import patch
 
 import publish_sdk_readiness as pub
+import hosted_bot_reviews as bots
 
 S = {"pr": 243, "repo": pub.gate.REPO, "head": "b" * 40, "base": "a" * 40, "merge": pub.MERGE}
 GRANT = pub.gate.authorization(S)
+
+
+class Providers(unittest.TestCase):
+    def test_security_scope(self):
+        lane = {"status": "completed", "commit_sha": S["head"], "has_any_findings": False,
+                "has_unresolved_findings": False}
+        state = {"code_review": lane, "security_review": dict(lane, has_any_findings=None,
+                                                              has_unresolved_findings=None)}
+        security = {"headSha": S["head"], "status": "completed", "repository": S["repo"],
+                    "pullRequestNumber": S["pr"], "mergeGateEnabled": False}
+
+        def summary():
+            return ("<!-- codex-review-state:v1 " + json.dumps(state) + " -->\n"
+                    "<!-- codex-security-review:v1 " + json.dumps(security) + " -->")
+        bots.codex_state(S, summary())
+        for key, value in (("mergeGateEnabled", True), ("headSha", S["base"]), ("pullRequestNumber", 2)):
+            with patch.dict(security, {key: value}):
+                self.assertRaises(ValueError, bots.codex_state, S, summary())
+        with patch.dict(lane, {"has_any_findings": True}):
+            self.assertRaises(ValueError, bots.codex_state, S, summary())
+
+    def test_receipt_envelope(self):
+        body = ("<!-- codex-review-receipt:v1 -->\n\nCodex Review: Didn't find any major issues. Delightful!\n\n"
+                f"**Reviewed commit:** `{S['head'][:10]}`\n\n" + bots.CODEX_FOOTER)
+        row = {"body": body, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+        bots.codex_receipt(S, row)
+        for marker in ("<details>", "</details>", "\n\n"):
+            changed = body.replace(marker, "Findings remain" + marker)
+            self.assertRaises(ValueError, bots.codex_receipt, S, dict(row, body=changed))
+
+    def test_rabbit(self):
+        now = "2026-01-01T00:00:00Z"
+        row = {"id": 22, "name": "CodeRabbit", "app": {"id": 347564, "slug": "coderabbitai"},
+               "head_sha": S["head"], "status": "completed", "conclusion": "success", "started_at": now,
+               "completed_at": now, "output": {"title": "Finished", "summary": "Result: Success - Review completed\n"}}
+        bots.rabbit_check(S, [row], {"updated_at": now})
+        for change in ({"app": {"id": 3}}, {"head_sha": S["base"]}, {"conclusion": "failure"}):
+            self.assertRaises(ValueError, bots.rabbit_check, S, [dict(row, **change)], {"updated_at": now})
+        self.assertRaises(ValueError, bots.rabbit_check, S, [row, row], {"updated_at": now})
+
+    def test_identity(self):
+        row = {"id": 10, "user": {"login": bots.CODEX, "type": "Bot", "id": bots.ACTORS[bots.CODEX]}}
+        bots.actor(row, bots.CODEX)
+        for change in ({"id": 9}, {"type": "User"}):
+            with patch.dict(row["user"], change):
+                self.assertRaises(ValueError, bots.actor, row, bots.CODEX)
 
 
 class Publisher(unittest.TestCase):

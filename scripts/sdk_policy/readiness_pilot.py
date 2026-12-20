@@ -3,6 +3,7 @@ import json
 import subprocess
 from urllib.parse import quote
 
+import hosted_bot_reviews
 import hosted_readiness as gate
 
 QUERY = """query($n:Int!) { repository(owner:"jscraik",name:"skills-sdk") {
@@ -56,12 +57,23 @@ def inputs(s):
     gate.require(len(reviews) < 100, "review overflow")
     comments = get(f"issues/{s['pr']}/comments?per_page=100")
     gate.require(len(comments) < 100, "comment overflow")
-    gate.check_comments(comments, s["head"])
-    return files(s["base"]), files(s["head"]), reviews, graph(s)["reviewThreads"]
+    evidence = provider_reviews(s, comments)
+    return files(s["base"]), files(s["head"]), reviews, graph(s)["reviewThreads"], evidence
+
+
+def provider_reviews(s, comments):
+    issue = f"issues/{s['pr']}"
+    reactions = get(issue + "/reactions?per_page=100")
+    gate.require(len(reactions) < 100, "reaction overflow")
+    response = get(f"commits/{s['head']}/check-runs?filter=latest&per_page=100")
+    rows = response["check_runs"]
+    gate.require(response["total_count"] == len(rows) < 100, "check overflow")
+    return hosted_bot_reviews.verified(s, comments, reactions, rows)
 
 
 def evidence(s, grant, run):
-    return gate.receipt(s, grant, *inputs(s), run)
+    before, after, reviews, threads, providers = inputs(s)
+    return gate.receipt(s, grant, before, after, reviews, threads, run, providers)
 
 
 def preflight(number):
