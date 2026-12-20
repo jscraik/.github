@@ -205,6 +205,34 @@ class DescriptionTests(unittest.TestCase):
                 VERIFY(SOURCE, body.replace("Linux", "Linux" + suffix), HEAD, BASE)
         VERIFY(SOURCE, body.replace("Linux", "Linux Gap: Only the README changed"), HEAD, BASE)
 
+    def failure(self, body):
+        with self.assertRaises(ValueError) as caught:
+            VERIFY(SOURCE, body, HEAD, BASE)
+        return str(caught.exception)
+
+    def test_names_unticked_readiness_items(self):
+        body = example().replace("- [x] Private package", "- [ ] Private package")
+        message = self.failure(body)
+        self.assertIn("unticked", message)
+        self.assertIn('"Private package source, generated receipts, and credentials are absent."', message)
+        self.assertNotIn("Core, provider", message)
+
+    def test_names_changed_missing_and_extra_readiness_items(self):
+        changed = self.failure(example().replace("- [x] Core, provider", "- [x] Different, provider"))
+        self.assertIn('item 2 should be "Core, provider, runtime, and distribution claims are separated."', changed)
+        self.assertIn('found "Different, provider', changed)
+        last = [line for line in example().splitlines() if line.startswith("- [x] ")][-1]
+        self.assertIn("which is missing", self.failure(example().replace(last + "\n", "").replace(last, "")))
+        self.assertIn('remove extra item "Another"', self.failure(example().rstrip() + "\n- [x] Another\n"))
+
+    def test_reports_independent_failures_together(self):
+        body = example().replace("Head SHA: " + HEAD, "Head SHA: " + BASE)
+        body = body.replace("- [x] Core", "- [ ] Core").replace("→ pass", "→ pending")
+        message = self.failure(body)
+        for expected in ("unticked", "Refresh Head SHA for this PR", "Record pass, fail, blocked or not run"):
+            self.assertIn(expected, message)
+        self.assertNotIn("Refresh Base SHA", message)
+
     def test_reject_incomplete_evidence(self):
         cases = [
             ("Head SHA: " + HEAD, "Head SHA: " + BASE),

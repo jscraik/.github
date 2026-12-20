@@ -107,25 +107,56 @@ def tested_revision(value, head):
         require(len(parts) == 2 and meaningful(parts[1]), "Explain the tested revision difference with Gap:")
 
 
-def check(template, body, head, base):
-    expected, supplied = sections(template), sections(body)
+def readiness(expected, supplied):
+    """Name the Readiness items to fix, not just that the list is wrong."""
     labels = [label for _, label in TASK.findall(expected["Readiness"])]
-    tasks = TASK.findall(supplied["Readiness"])
-    require(labels and [(mark.lower(), label) for mark, label in tasks] ==
-            [("x", label) for label in labels], "Complete the exact Readiness checklist in order")
+    tasks = [(mark.lower(), label) for mark, label in TASK.findall(supplied["Readiness"])]
+    prefix = "Complete the exact Readiness checklist in order"
+    require(labels, prefix)
+    for index, label in enumerate(labels):
+        found = tasks[index][1] if index < len(tasks) else None
+        if found != label:
+            raise ValueError(f'{prefix}: item {index + 1} should be "{label}"'
+                             + (f', found "{found}"' if found else ", which is missing"))
+    if len(tasks) > len(labels):
+        raise ValueError(f'{prefix}: remove extra item "{tasks[len(labels)][1]}"')
+    open_items = [label for mark, label in tasks if mark != "x"]
+    require(not open_items, f"{prefix}: unticked " + "; ".join(f'"{label}"' for label in open_items))
+
+
+def evidence(expected, supplied, head, base):
     data = fields(expected, supplied)
     if "Head SHA" in data:
+        problems = []
         for field, sha in (("Head SHA", head), ("Base SHA", base)):
-            require(data[field][0].strip("`") == sha, f"Refresh {field} for this PR")
-        tested_revision(data["Tested SHA and environment"][0], head)
-        for command in data["Command"]:
-            check_result(command)
+            if data[field][0].strip("`") != sha:
+                problems.append(f"Refresh {field} for this PR")
+        checks = [(tested_revision, data["Tested SHA and environment"][0], head)]
+        checks += [(check_result, command) for command in data["Command"]]
+        for function, *arguments in checks:
+            try:
+                function(*arguments)
+            except ValueError as error:
+                problems.append(str(error))
+        require(not problems, "\n".join(problems))
     else:
         proof = supplied["Evidence"].split("**Limitations:**")[0].split("**Validation:**")[-1]
         require(head in supplied["Evidence"], "Include the current full head SHA under Validation")
         require(RESULT.search(proof), "Record the validation outcome")
         require(re.search(r"`[^`\n]+`[^\n]*\b(?:pass|fail)(?:ed)?\b", proof, re.I)
                 or re.search(r"(?:blocked|not run)\W+\w+", proof, re.I), "Give a command and result or a blocker")
+
+
+def check(template, body, head, base):
+    """Run every independent check and report all failures together."""
+    expected, supplied = sections(template), sections(body)
+    problems = []
+    for step, arguments in ((readiness, (expected, supplied)), (evidence, (expected, supplied, head, base))):
+        try:
+            step(*arguments)
+        except ValueError as error:
+            problems.append(str(error))
+    require(not problems, "\n".join(problems))
 
 
 if __name__ == "__main__":
