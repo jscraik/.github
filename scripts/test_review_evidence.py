@@ -38,6 +38,7 @@ class ReviewEvidenceTests(unittest.TestCase):
 
     def test_ambiguous_events_retain_current_findings(self):
         head = self.subject["head"]
+        self.subject["threads"] = dict(head=head, open=0, total=0)
         self.subject["blocking_findings"] = dict(head=head, status="clear")
         duplicate = dict(self.comment, id=self.comment["id"] + 1)
         duplicate["url"] = self.comment["url"].split("#")[0] + f"#issuecomment-{duplicate['id']}"
@@ -112,6 +113,14 @@ class ReviewEvidenceTests(unittest.TestCase):
         self.comment["body"] *= 2
         self.assertEqual(self.coverage()["status"], "unresolved")
 
+    def test_invalid_provider_is_local_to_one_subject(self):
+        for invalid in (["codex", {}], [[]], [None], [" "], "codex"):
+            bad = dict(self.subject, required_reviews=invalid)
+            first, second = map(governance.review_report, [bad, self.subject])
+            self.assertEqual(first["review_coverage"]["status"], "unresolved")
+            self.assertEqual(first["review_coverage"]["reason"], "invalid required reviews")
+            self.assertEqual(second["review_coverage"]["status"], "covered")
+
     def test_missing_second_required_provider(self):
         self.subject["required_reviews"].append("coderabbit")
         self.assertEqual(self.coverage()["status"], "unresolved")
@@ -134,6 +143,28 @@ class DotsAuditTests(unittest.TestCase):
         self.assertEqual(report["maintainer_approval"], "none")
         self.assertEqual(report["ci"], "pending")
         case["reviews"] = self.cases[141]["reviews"]
+        self.assertEqual(governance.review_report(case)["review_coverage"]["status"], "unresolved")
+
+    def test_repeated_submissions_require_distinct_valid_evidence(self):
+        case = self.later[141]
+        first = case["reviews"][0]
+        number = first["id"] + 1
+        url = first["url"].rsplit("-", 1)[0] + f"-{number}"
+        case["reviews"].append(dict(first, id=number, url=url))
+        result = governance.review_report(case)["review_coverage"]
+        self.assertEqual(result["status"], "covered")
+        self.assertEqual(result["reviews"]["coderabbit"]["submission"], url)
+        for change in (dict(id=number, url=url), dict(body="invalid"), dict(url="wrong")):
+            case["reviews"][0] = dict(first, **change)
+            self.assertEqual(governance.review_report(case)["review_coverage"]["status"], "unresolved")
+
+    def test_ambiguous_or_partial_run_stays_unresolved(self):
+        case = self.later[141]
+        run = case["rabbit_checks"][0]
+        case["rabbit_checks"].append(dict(run))
+        self.assertEqual(governance.review_report(case)["review_coverage"]["status"], "unresolved")
+        case["rabbit_checks"].pop()
+        run["started_at"] = "2026-12-20T17:00:00Z"
         self.assertEqual(governance.review_report(case)["review_coverage"]["status"], "unresolved")
 
     def test_run_window_identifies_submission_without_bypassing_validation(self):
@@ -184,6 +215,17 @@ class DotsAuditTests(unittest.TestCase):
                 self.assertEqual(result["status"], "unresolved")
                 self.assertEqual(result["reviews"]["coderabbit"]["outcome"], outcome)
 
+    def test_pause_overrides_retained_marker_without_checks(self):
+        case = self.cases[139]
+        del case["rabbit_checks"]
+        comment = case["comments"][0]
+        comment["body"] = comment["body"].replace(
+            "<!-- This is an auto-generated comment: review paused by coderabbit.ai -->", "")
+        result = governance.review_report(case)["review_coverage"]
+        self.assertEqual(result["status"], "unresolved")
+        self.assertEqual(result["reviews"]["coderabbit"]["outcome"], "paused")
+        self.assertEqual(len(result["reviews"]["coderabbit"]["limit_notices"]), 2)
+
     def test_142_skip_drops_previous_coverage_even_with_resolved_threads(self):
         case = self.later[142]
         self.assertEqual(case["head"], "954a7677d428018786a0f70fb09de7d8637b1a15")
@@ -204,7 +246,7 @@ class DotsAuditTests(unittest.TestCase):
             135: ("passed", "failed", "skipped", "unverified"),
             136: ("passed", "failed", "skipped", "unknown"),
             138: ("failed", "completed", "skipped", "open"),
-            139: ("passed", "completed", "completed", "unknown"),
+            139: ("passed", "completed", "paused", "unknown"),
             141: ("pending", "completed", "completed", "unknown"),
             142: ("pending", "completed", "completed", "open"),
         }
@@ -219,7 +261,7 @@ class DotsAuditTests(unittest.TestCase):
         reviews = coverage["reviews"]
         self.assertEqual((report["ci"], reviews["codex"]["outcome"],
                           reviews["coderabbit"]["outcome"], report["blocking_findings"]), expected)
-        self.assertEqual(coverage["status"], "covered" if number in (139, 141, 142) else "unresolved")
+        self.assertEqual(coverage["status"], "covered" if number in (141, 142) else "unresolved")
         self.assertEqual(report["maintainer_approval"], "none")
         self.assertNotIn("merge", report)
 
@@ -229,7 +271,7 @@ class DotsAuditTests(unittest.TestCase):
         self.assertEqual(len(row["limit_notices"]), 1)
 
     def test_change_request_is_independent_of_review_completion(self):
-        case = self.cases[139]
+        case = self.cases[141]
         case["blocking_findings"] = dict(head=case["head"], status="clear")
         request = dict(state="CHANGES_REQUESTED", commit_id=case["head"],
                        user={"type": "User", "login": "reviewer"})
@@ -241,8 +283,39 @@ class DotsAuditTests(unittest.TestCase):
         request["state"] = "DISMISSED"
         self.assertEqual(governance.review_report(case)["blocking_findings"], "clear")
 
+    def test_only_same_reviewer_and_commit_can_supersede_request(self):
+        case = self.cases[141]
+        case["blocking_findings"] = dict(head=case["head"], status="clear")
+        request = dict(state="CHANGES_REQUESTED", commit_id=case["head"],
+                       user=dict(id=1, type="User", login="reviewer"))
+        approval = dict(request, state="APPROVED")
+        for row, expected in (
+            (request, "open"), (dict(approval, commit_id="a" * 40), "open"),
+            (dict(approval, user=dict(id=2, type="User", login="other")), "open"),
+            (dict(request, state="COMMENTED"), "open"), (approval, "clear"), (request, "open"),
+        ):
+            case["reviews"].append(row)
+            report = governance.review_report(case)
+            self.assertEqual(report["blocking_findings"], expected)
+            self.assertNotEqual(report["maintainer_approval"], "approved")
+
+    def test_clearance_requires_complete_current_thread_counts(self):
+        case = self.cases[141]
+        head = case["head"]
+        case["blocking_findings"] = dict(head=head, status="clear")
+        del case["threads"]
+        self.assertEqual(governance.review_report(case)["blocking_findings"], "unknown")
+        for record in (None, [], {}, dict(head=head, open=0), dict(head=head, total=1),
+                       dict(open=0, total=1), dict(head=head, open=False, total=1),
+                       dict(head=head, open=0, total="1"), dict(head=head, open=-1, total=0),
+                       dict(head=head, open=2, total=1)):
+            case["threads"] = record
+            self.assertEqual(governance.review_report(case)["blocking_findings"], "unknown")
+        case["threads"] = dict(head="a" * 40, open=0, total=0)
+        self.assertEqual(governance.review_report(case)["blocking_findings"], "stale")
+
     def test_pending_run_cannot_reuse_coverage(self):
-        case = self.cases[139]
+        case = self.cases[141]
         case["rabbit_checks"][0].update(status="in_progress", conclusion=None)
         self.assertEqual(governance.review_report(case)["review_coverage"]["status"], "unresolved")
 

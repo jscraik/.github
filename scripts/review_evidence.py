@@ -11,6 +11,8 @@ RABBIT = "<!-- coderabbit-ai-generated:v1 -->"
 RABBIT_SUMMARY = "<!-- This is an auto-generated comment: summarize by coderabbit.ai -->"
 RABBIT_REPLY = "<!-- This is an auto-generated reply by CodeRabbit -->"
 RABBIT_STATUSES = {
+    "> ## reviews paused": "paused",
+    "<!-- this is an auto-generated comment: review paused by coderabbit.ai -->": "paused",
     "> ## review skipped": "skipped",
     "> ## review in progress": "pending",
     "> ## review failed": "failed",
@@ -35,6 +37,14 @@ def codex(body):
     return {"outcome": status, "commit": state["commit_sha"], "unresolved_findings": unresolved}
 
 
+def run_submissions(run, rows):
+    if "started_at" not in run and "completed_at" not in run:
+        return rows
+    start = bots.timestamp(run, "started_at")
+    end = bots.timestamp(run, "completed_at")
+    return [row for row in rows if start <= bots.timestamp(row, "submitted_at") <= end]
+
+
 def rabbit_review(subject, commit):
     prefix = f"https://github.com/{subject['repository']}/pull/{subject['pr']}#pullrequestreview-"
     matches = [r for r in subject.get("reviews", []) if r["user"]["login"] == bots.RABBIT
@@ -43,14 +53,13 @@ def rabbit_review(subject, commit):
         bots.actor(row, bots.RABBIT)
     # review() has already rejected unsuccessful and untrusted runs.
     run = bots.one(subject.get("rabbit_checks", []), "CodeRabbit run")
-    if run.get("started_at") and run.get("completed_at") and all(r.get("submitted_at") for r in matches):
-        start = bots.timestamp(run, "started_at")
-        end = bots.timestamp(run, "completed_at")
-        matches = [r for r in matches if start <= bots.timestamp(r, "submitted_at") <= end]
-    row = bots.one(matches, "CodeRabbit submission")
-    bots.require(row["url"] == prefix + str(row["id"]), "wrong review subject")
-    bots.require(row["body"].splitlines()[:1] == [RABBIT], "missing review envelope")
-    return row["url"]
+    bots.require(len({r["id"] for r in matches}) == len(matches), "duplicate submission")
+    eligible = run_submissions(run, matches)
+    bots.require(eligible, "missing CodeRabbit submission")
+    for row in eligible:
+        bots.require(row["url"] == prefix + str(row["id"]), "wrong review subject")
+        bots.require(row["body"].splitlines()[:1] == [RABBIT], "missing review envelope")
+    return eligible[-1]["url"]  # Complete inventory is oldest first.
 
 
 def rabbit_run(subject):
@@ -76,14 +85,11 @@ def rabbit(subject, body):
         status = RABBIT_STATUSES.get(preamble[0].lower())
         if status:
             return {"outcome": status}
-        # The replay also retains a truncated form of the quota reply.
         if (preamble[0] == RABBIT_REPLY and len(preamble) > 1
-                and preamble[1].startswith("Your included review limit is currently reache")):
+                and preamble[1].startswith("Your included review limit is currently reached")):
             return {"outcome": "limited"}
     if "final_review_risk_coverage:" not in body:
-        paused = ("<!-- This is an auto-generated comment: review paused by coderabbit.ai -->",
-                  "> ## Reviews paused")
-        return {"outcome": "paused" if preamble and preamble[0] in paused else "no review marker"}
+        return {"outcome": "no review marker"}
     state = bots.metadata(body, "final_review_risk_coverage:")
     commit = state["sourceCommitId"]
     bots.require(state["kind"] == "reviewed" and state["coveredCommitId"] == commit,
@@ -151,7 +157,8 @@ def review(subject, provider):
 
 def coverage(subject):
     providers = subject.get("required_reviews", [])
-    bots.require(isinstance(providers, list), "invalid required reviews")
+    if not isinstance(providers, list) or not all(isinstance(p, str) and p.strip() for p in providers):
+        return {"status": "unresolved", "reviews": {}, "reason": "invalid required reviews"}
     reviews = {name: review(subject, name) for name in providers}
     covered = bool(reviews) and all(
         row["outcome"] == "completed" and row.get("revision") == "current"

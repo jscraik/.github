@@ -221,20 +221,42 @@ def observed(subject, field, allowed):
     return record["status"] if record.get("status") in allowed else "unknown"
 
 
+def changes_requested(subject):
+    pending = set()
+    for row in subject.get("reviews", []):
+        if row["commit_id"] != subject["head"]:
+            continue
+        reviewer = (row.get("user") or {}).get("id")
+        if row["state"] == "CHANGES_REQUESTED":
+            if type(reviewer) is not int or reviewer <= 0:
+                return True
+            pending.add(reviewer)
+        elif row["state"] == "APPROVED" and type(reviewer) is int:
+            pending.discard(reviewer)
+    return bool(pending)
+
+
+def thread_status(subject):
+    threads = subject.get("threads")
+    if not isinstance(threads, dict) or not threads.get("head"):
+        return "unknown"
+    if threads["head"] != subject["head"]:
+        return "stale"
+    count, total = threads.get("open"), threads.get("total")
+    if type(count) is not int or type(total) is not int or not 0 <= count <= total:
+        return "unknown"
+    return "open" if count else "resolved"
+
+
 def findings(subject, coverage):
-    threads = subject.get("threads", {})
     status = observed(subject, "blocking_findings", ("open", "clear"))
-    if any(row["state"] == "CHANGES_REQUESTED" and row["commit_id"] == subject["head"]
-           for row in subject.get("reviews", [])):
-        return "open"
-    if threads and threads.get("head") != subject["head"]:
-        return "open" if status == "open" else "stale"
-    if threads.get("open", 0) > 0 or status == "open":
+    threads = thread_status(subject)
+    if status == "open" or changes_requested(subject) or threads == "open":
         return "open"
     if any(row.get("unresolved_findings") is True and row.get("revision") == "current"
            for result in coverage["reviews"].values() for row in (result, *result.get("events", ()))):
         return "unverified"
-    return status
+    return status if threads == "resolved" else threads
 
 
 def approval(subject):

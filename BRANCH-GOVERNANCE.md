@@ -183,20 +183,29 @@ cannot authenticate themselves. Refresh all observations after a push.
   objects and bodies in `comments`. Include all relevant attempts.
   Supplementary receipts and quota notices cannot establish completion.
   Conflicting summaries stay unresolved. Only code review counts here.
-- Supply CodeRabbit runs in `rabbit_checks` with numeric App ID in `app`,
-  `head_sha`, `status`, `conclusion` and `title`. A skipped, failed or
-  pending run prevents coverage. Success alone cannot establish it.
+- When supplying `rabbit_checks`, include only the latest authoritative
+  CodeRabbit run on the current head with numeric App ID in `app`,
+  `head_sha`, `status`, `conclusion` and `title`. Multiple runs leave
+  coverage unresolved. A pause overrides retained coverage even after
+  a successful check. Skipped, failed and pending runs prevent coverage.
+  Success alone cannot establish it.
   CodeRabbit needs a structured reviewed marker matching the full head
   and either a matching range or an authenticated `COMMENTED` submission
   on that commit. Include the submission ID, browser URL, user, body,
-  state and commit ID in `reviews`. Set `review_inventory_head` only after
+  state and commit ID in `reviews`, oldest first. For submission evidence,
+  supply a successful run. If supplying run times, include both `started_at`
+  and `completed_at` and each submission's `submitted_at` with time zones.
+  The report validates all matching submissions within the supplied window
+  and cites the last one. Set `review_inventory_head` only after
   checking all review pages for that head. Without a verified maintainer
   assessment, a human approval remains unverified. An inventory without
   current human approvals reports `none`.
 - Supply the complete review thread counts as `threads` with `head`,
   `open` and `total`. Dots requires resolution, so open conversations
-  block clearance. A request for changes on the current commit also keeps
-  findings open. Zero open threads alone cannot establish clearance.
+  block clearance. Missing or inconsistent counts cannot establish clearance.
+  A request for changes stays open until dismissed or superseded by an
+  approval from the same numeric reviewer ID on the same head. This does
+  not verify maintainer authority. Zero open threads alone cannot establish clearance.
   A current unresolved provider flag leaves clearance unverified even
   when the provider completed review. Stale flags do not clear findings.
 - Supply the effective named formal approval requirements for that branch
