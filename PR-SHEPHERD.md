@@ -218,6 +218,6 @@ To recover, revert the change in its own repository and recheck the form.
 ## Testing the shared defaults
 
 With Python 3.11+ and PyYAML 6, run `python3 scripts/verify-community.py`
-and `python3 -B -m unittest discover -s scripts`. Keep all seven shared checklist
+and `python3 -B -m unittest discover -s scripts`. Keep all six shared checklist
 items unchanged and in order. Local extensions may add items while retaining
 the applicable SDK or shared checklist.
