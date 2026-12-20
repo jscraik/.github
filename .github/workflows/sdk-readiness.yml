@@ -63,8 +63,9 @@ jobs:
               elif .enforcement != "active" then error("inactive live rule")
               elif has("bypass_actors") and .bypass_actors != [] then error("conflicting live bypass list")
               elif (.updated_at | type) != "string" then error("missing revision")
-              elif (.updated_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+]00:00)\\z"))
-              then .updated_at else error("invalid revision format") end')
+              # History can lag the live rule. Accept only the audited instant.
+              elif (.updated_at | test("^2026-12-20T05:38:50[.]8670*(Z|[+]00:00)\\z"))
+              then .updated_at else error("unexpected live revision") end')
           verify_pilot_version
           printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
 
