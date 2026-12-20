@@ -57,6 +57,42 @@ class Providers(unittest.TestCase):
 
 
 class Publisher(unittest.TestCase):
+    def test_bypass_audit_required_for_redacted_rules(self):
+        rule = {"id": 30025738, "enforcement": "active", "updated_at": "2026-12-20T05:38:50.867+00:00",
+                "conditions": {"ref_name": {"include": ["refs/heads/" + pub.gate.BASE], "exclude": []}},
+                "rules": []}
+        branch = [{"ruleset_id": rule["id"]}]
+        with patch.object(pub.live, "get") as get, patch.object(pub.live, "protection"):
+            get.side_effect = lambda path: branch if path.startswith("rules/branches/") else rule
+            for revision in (None, "", "stale"):
+                self.assertRaises(ValueError, pub.live.ruleset, audited_revision=revision)
+            self.assertEqual(pub.live.ruleset(audited_revision=rule["updated_at"]), rule["id"])
+            for change in ({"bypass_actors": [{}]}, {"enforcement": "disabled"}, {"id": 1}):
+                with patch.dict(rule, change):
+                    self.assertRaises(ValueError, pub.live.ruleset, audited_revision=rule["updated_at"])
+            rule["bypass_actors"] = []
+            self.assertEqual(pub.live.ruleset(), rule["id"])
+
+    def test_failed_audit_revokes_instead_of_publishing(self):
+        row = {"app": {"id": pub.gate.APP}, "head_sha": pub.MERGE, "conclusion": "success", "id": 7}
+        with (patch.dict(pub.os.environ, {"AUDIT_REVISION": "", "GITHUB_EVENT_NAME": "workflow_dispatch"}),
+              patch.object(pub.live, "check_runs", return_value=[row]), patch.object(pub.live, "current", return_value=S),
+              patch.object(pub, "only_check"), patch.object(pub, "complete") as complete,
+              patch.object(pub, "publish") as publish):
+            row.update(output={"summary": "{}"}, external_id=pub.gate.digest({}))
+            with patch.object(pub.live, "ruleset", side_effect=ValueError("missing audit")) as rule:
+                self.assertRaises(ValueError, pub.main)
+                rule.assert_called_once_with(audited_revision="")
+            complete.assert_called_once_with(row, "failure", {"pr": 243, "result": "revoked"})
+            publish.assert_not_called()
+
+    def test_status_reader_is_separate(self):
+        with (patch.dict(pub.os.environ, {"GH_TOKEN": "app", "SDK_STATUS_TOKEN": "reader"}, clear=True),
+              patch.object(pub.live.subprocess, "run") as run):
+            run.return_value.stdout = b'{"check_runs":[],"statuses":[],"total_count":0}'
+            self.assertEqual(pub.live.runs(pub.MERGE), [])
+            self.assertEqual([c.kwargs["env"] for c in run.call_args_list], [{"GH_TOKEN": "app"}, {"GH_TOKEN": "reader"}])
+
     def test_provider_evidence_before_comment_verdict(self):
         providers = {bots.CODEX: {"receipt": 1}, bots.RABBIT: {"check": 2}}
         review = {"state": "COMMENTED", "commit_id": S["head"], "body": "",

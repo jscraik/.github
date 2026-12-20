@@ -60,7 +60,7 @@ def publish(number, grant, run):
     gate.require(number == NUMBER, "outside pilot")
     s = live.current(number)
     gate.require(s["merge"] == MERGE and grant == gate.authorization(s), "authorization")
-    rule = live.ruleset()
+    rule = live.ruleset(audited_revision=os.environ.get("AUDIT_REVISION", ""))
     proof = live.evidence(s, grant, run)
     gate.require(not live.runs(s["head"]), "existing readiness")
     rows = live.runs(MERGE)
@@ -77,9 +77,10 @@ def publish(number, grant, run):
 def finish(s, grant, run, rule, proof, check):
     try:
         gate.require(check["head_sha"] == s["merge"], "target")
-        gate.require(live.evidence(s, grant, run) == proof and live.ruleset() == rule, "evidence changed")
+        gate.require(live.evidence(s, grant, run) == proof, "evidence changed")
         only_check(s, check)
         gate.require(live.current(NUMBER) == s, "revision changed")
+        gate.require(live.ruleset(audited_revision=os.environ.get("AUDIT_REVISION", "")) == rule, "rule changed")
     except Exception:
         complete(check, "failure", {"subject": s, "result": "blocked", "run": run})
         raise
@@ -93,7 +94,7 @@ def revalidate(row):
         only_check(s, row)
         proof = json.loads(row["output"]["summary"])
         gate.require(row["external_id"] == gate.digest(proof), "digest")
-        live.ruleset()
+        live.ruleset(audited_revision=os.environ.get("AUDIT_REVISION", ""))
         expected = live.evidence(s, gate.authorization(s), proof["run"])
         gate.require(expected == proof and live.current(s["pr"]) == s, "stale")
     except Exception:
@@ -107,7 +108,13 @@ def reconcile():
             revalidate(row)
 
 
-if __name__ == "__main__" and os.environ["GITHUB_EVENT_NAME"] == "schedule":
-    reconcile()
-elif __name__ == "__main__":
-    publish(*dispatch(os.environ))
+def main():
+    if not os.environ.get("AUDIT_REVISION") or os.environ["GITHUB_EVENT_NAME"] == "schedule":
+        reconcile()
+        gate.require(bool(os.environ.get("AUDIT_REVISION")), "ruleset audit unavailable")
+    else:
+        publish(*dispatch(os.environ))
+
+
+if __name__ == "__main__":
+    main()
