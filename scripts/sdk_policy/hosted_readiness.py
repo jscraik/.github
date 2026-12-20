@@ -89,10 +89,12 @@ def qualifying(latest, head):
         if review["state"] == "DISMISSED":
             continue
         revision = sha(review["commit_id"])
+        if revision != head:
+            require(head not in review["body"], "conflicting review revision")
+            continue
         allowed = {f"Reviewed {revision}: no findings", f"No findings for {revision}."}
         require(review["body"].strip() in allowed, "no explicit clearance")
-        if revision == head:
-            ids[login] = review["id"]
+        ids[login] = review["id"]
     return ids
 
 

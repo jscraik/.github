@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "sdk_policy"))
@@ -45,6 +46,16 @@ def only_check(s, check):
     gate.require(rows[0]["id"] == check["id"] and rows[0]["app"]["id"] == gate.APP, "check identity")
 
 
+def retryable(row):
+    if row["status"] == "completed":
+        return row["conclusion"] == "failure"
+    if row["status"] != "in_progress" or row["conclusion"] is not None:
+        return False
+    # The serialized workflow times out after ten minutes. Allow clock skew.
+    started = datetime.strptime(row["started_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - started >= timedelta(minutes=15)
+
+
 def publish(number, grant, run):
     gate.require(number == NUMBER, "outside pilot")
     s = live.current(number)
@@ -57,8 +68,7 @@ def publish(number, grant, run):
         gate.require(len(rows) == 1, "conflicting checks")
         check = rows[0]
         gate.require(check["name"] == gate.CHECK and check["app"]["id"] == gate.APP
-                     and check["head_sha"] == MERGE and check["status"] == "completed"
-                     and check["conclusion"] == "failure", "not a retryable check")
+                     and check["head_sha"] == MERGE and retryable(check), "not a retryable check")
     else:
         check = write("POST", "", {"name": gate.CHECK, "head_sha": MERGE, "status": "in_progress"})
     finish(s, grant, run, rule, proof, check)

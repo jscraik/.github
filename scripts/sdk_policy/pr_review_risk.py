@@ -33,7 +33,7 @@ HIGH_RISK_NAMES = frozenset({
 HIGH_RISK_PATH_SUFFIXES = ("mise/config.toml", "scripts/link-configs.sh")
 HIGH_RISK_WORDS = HIGH_RISK_COMPONENTS | frozenset({
     "permission", "readiness", "review", "approval", "credential", "credentials",
-    "secret", "secrets", "credential", "credentials",
+    "secret", "secrets",
     "workflow", "signing", "cryptography", "identity", "privilege", "privileges",
     "release", "publish", "deployment", "runner",
     "oauth", "oauth2", "login", "password", "jwt",

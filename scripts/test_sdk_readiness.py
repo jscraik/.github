@@ -57,6 +57,18 @@ class Providers(unittest.TestCase):
 
 
 class Publisher(unittest.TestCase):
+    def test_abandoned_check(self):
+        row = {"status": "in_progress", "conclusion": None, "started_at": "2000-01-01T00:00:00Z"}
+        self.assertTrue(pub.retryable(row))
+        self.assertFalse(pub.retryable(dict(row, started_at="2099-01-01T00:00:00Z")))
+        self.assertFalse(pub.retryable(dict(row, status="queued")))
+
+    def test_historical_comment_is_neither_clearance_nor_an_active_request(self):
+        review = {"state": "COMMENTED", "commit_id": S["base"], "body": "Prior feedback",
+                  "user": {"type": "Bot", "login": bots.CODEX}}
+        self.assertEqual(pub.gate.clearance([review], S["head"]), {})
+        self.assertRaises(ValueError, pub.gate.clearance, [dict(review, commit_id=S["head"])], S["head"])
+
     def test_effective_review(self):
         request = {"user": {"login": "reader", "id": 1}, "state": "CHANGES_REQUESTED"}
         approval = dict(request, state="APPROVED")
