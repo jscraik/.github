@@ -55,3 +55,17 @@ it with the admin inventory before claiming full coverage. Keep details private.
 
 Disable the owner's enable variable to stop new runs. This leaves existing
 protections in force. Restore the publisher promptly if required checks stall.
+
+### Troubleshoot queued runs and missing settings
+
+Manual and scheduled runs share a queue for each organisation. A busy
+publisher for one owner leaves the other owner's queue available. Check
+pending runs before retrying a manual operation.
+
+Each job checks for its own required settings before checkout. If a setting
+is unavailable, compare the job's deployment environment with the owner and
+role above. Check the secret name, scope and availability for that run.
+A listed secret alone does not confirm delivery. Never print its value.
+Passing this check confirms presence only. Token creation still checks
+the App credentials. The stack audit keeps its read-only token and only
+a successful audit supplies OSV proofs to the publisher.

@@ -25,7 +25,7 @@ jobs:
       (inputs.owner == 'brAInwav-io' || github.event_name == 'schedule')
     concurrency:
       group: governance-brainwav
-      cancel-in-progress: false
+      queue: max
     uses: ./.github/workflows/governance-owner.yml
     with:
       owner: brAInwav-io
@@ -39,7 +39,7 @@ jobs:
       (inputs.owner == 'DNColleges-Curriculum' || github.event_name == 'schedule')
     concurrency:
       group: governance-college
-      cancel-in-progress: false
+      queue: max
     uses: ./.github/workflows/governance-owner.yml
     with:
       owner: DNColleges-Curriculum
