@@ -71,6 +71,22 @@ class Shadow(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.proof()
 
+    def test_receipt_expires_during_readback(self):
+        stamp = datetime.fromisoformat(self.review["checked_at"])
+        expires = stamp + timedelta(hours=24)
+        with patch.object(s, "datetime", wraps=datetime) as clock, \
+                patch.object(s, "readback") as readback:
+            clock.now.return_value = expires - timedelta(seconds=1)
+
+            def finish_download(*args):
+                clock.now.return_value = expires
+                return ["d"*64]
+
+            readback.side_effect = finish_download
+            with self.assertRaisesRegex(ValueError, "refresh proof"):
+                self.proof()
+            readback.assert_called_once()
+
     def test_bad_playback(self):
         for field in ("privacy", "consent", "playback", "frames", "actor", "audience",
                       "independent_reviewer_verified"):

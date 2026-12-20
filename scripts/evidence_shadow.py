@@ -154,6 +154,7 @@ def binding(subject, review):
         require(media["audience"] is True)
         proof["media"][kind] = media
         proof["verified"][key]["attachments"][kind] = readback(subject, kind, key, media)
+    require(timedelta() <= datetime.now(timezone.utc) - stamp < timedelta(hours=24))
     return proof
 
 
