@@ -61,7 +61,7 @@ def risk(before, after):
     return committed_review_requirement(records)
 
 
-def clearance(reviews, head):
+def clearance(reviews, head, providers=None):
     latest = {}
     outstanding = set()
     for review in reviews:
@@ -80,21 +80,29 @@ def clearance(reviews, head):
             require(actor["type"] == "Bot", "review identity")
             latest[login] = review
     require(not outstanding, "outstanding review")
-    return qualifying(latest, head)
+    return qualifying(latest, head, providers)
 
 
-def qualifying(latest, head):
+def qualifying(latest, head, providers=None):
     ids = {}
+    if providers is not None:
+        require(set(providers) == BOTS, "unexpected provider")
+        ids.update(providers)
     for login, review in latest.items():
         if review["state"] == "DISMISSED":
+            ids.pop(login, None)
             continue
         revision = sha(review["commit_id"])
         if revision != head:
             require(head not in review["body"], "conflicting review revision")
             continue
         allowed = {f"Reviewed {revision}: no findings", f"No findings for {revision}."}
+        # An empty comment supplies no verdict. Preserve independently verified
+        # evidence, but never let it override conflicting current review text.
+        if login in ids and review["state"] == "COMMENTED" and not review["body"].strip():
+            continue
         require(review["body"].strip() in allowed, "no explicit clearance")
-        ids[login] = review["id"]
+        ids.setdefault(login, review["id"])
     return ids
 
 
@@ -131,10 +139,7 @@ def assessment(s, before, after, reviews, threads, providers=None):
     require(threads["pageInfo"]["hasNextPage"] is False, "incomplete threads")
     require(all(t["isResolved"] is True for t in threads["nodes"]), "open thread")
     policy = risk(before, after)
-    ids = clearance(reviews, s["head"])
-    if providers is not None:
-        require(set(providers) == BOTS, "unexpected provider")
-        ids.update(providers)
+    ids = clearance(reviews, s["head"], providers)
     return {"reviews": ids, "risk": policy["risk_tier"], "required": policy["required_bot_review_count"]}
 
 

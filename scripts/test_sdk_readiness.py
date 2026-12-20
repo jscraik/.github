@@ -57,6 +57,16 @@ class Providers(unittest.TestCase):
 
 
 class Publisher(unittest.TestCase):
+    def test_provider_evidence_before_comment_verdict(self):
+        providers = {bots.CODEX: {"receipt": 1}, bots.RABBIT: {"check": 2}}
+        review = {"state": "COMMENTED", "commit_id": S["head"], "body": "",
+                  "user": {"type": "Bot", "login": bots.CODEX}}
+        self.assertEqual(pub.gate.clearance([review], S["head"], providers), providers)
+        for change in ({"body": "Findings remain"}, {"state": "CHANGES_REQUESTED"}):
+            self.assertRaises(ValueError, pub.gate.clearance, [dict(review, **change)], S["head"], providers)
+        dismissed = dict(review, state="DISMISSED")
+        self.assertNotIn(bots.CODEX, pub.gate.clearance([dismissed], S["head"], providers))
+
     def test_abandoned_check(self):
         row = {"status": "in_progress", "conclusion": None, "started_at": "2000-01-01T00:00:00Z"}
         self.assertTrue(pub.retryable(row))
