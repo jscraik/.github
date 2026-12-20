@@ -24,6 +24,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Check stack audit settings
+        shell: bash
+        env:
+          CHECK_ORG_APP_ID: ${{ secrets.ORG_APP_ID != '' }}
+          CHECK_ORG_PILOT_ID: ${{ secrets.ORG_PILOT_ID != '' }}
+          CHECK_ORG_CI_PROFILES: ${{ secrets.ORG_CI_PROFILES != '' }}
+          CHECK_ORG_CLIENT_ID: ${{ secrets.ORG_CLIENT_ID != '' }}
+          CHECK_ORG_PRIVATE_KEY: ${{ secrets.ORG_PRIVATE_KEY != '' }}
+          CHECK_ORG_REPOSITORY_IDS: ${{ inputs.owner != 'DNColleges-Curriculum' || secrets.ORG_REPOSITORY_IDS != '' }}
+        run: &check_settings |
+          missing=0
+          for flag in "${!CHECK_ORG_@}"; do
+            if [[ "${!flag}" != true ]]; then
+              echo "::error::Missing or unavailable ${flag#CHECK_} in this governance environment."
+              missing=1
+            fi
+          done
+          exit "$missing"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
@@ -56,6 +74,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - name: Check publisher settings
+        shell: bash
+        env:
+          CHECK_ORG_APP_ID: ${{ secrets.ORG_APP_ID != '' }}
+          CHECK_ORG_PILOT_ID: ${{ secrets.ORG_PILOT_ID != '' }}
+          CHECK_ORG_CI_PROFILES: ${{ secrets.ORG_CI_PROFILES != '' }}
+          CHECK_ORG_CLIENT_ID: ${{ secrets.ORG_CLIENT_ID != '' }}
+          CHECK_ORG_PRIVATE_KEY: ${{ secrets.ORG_PRIVATE_KEY != '' }}
+          CHECK_ORG_LABEL_SYNC_TOKEN: ${{ secrets.ORG_LABEL_SYNC_TOKEN != '' }}
+          CHECK_ORG_REPOSITORY_IDS: ${{ inputs.owner != 'DNColleges-Curriculum' || secrets.ORG_REPOSITORY_IDS != '' }}
+        run: *check_settings
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
@@ -118,6 +147,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - name: Check administrator settings
+        shell: bash
+        env:
+          CHECK_ORG_APP_ID: ${{ secrets.ORG_APP_ID != '' }}
+          CHECK_ORG_PILOT_ID: ${{ secrets.ORG_PILOT_ID != '' }}
+          CHECK_ORG_CI_PROFILES: ${{ secrets.ORG_CI_PROFILES != '' }}
+          CHECK_ORG_ADMIN_TOKEN: ${{ secrets.ORG_ADMIN_TOKEN != '' }}
+          CHECK_ORG_REPOSITORY_IDS: ${{ inputs.owner != 'DNColleges-Curriculum' || secrets.ORG_REPOSITORY_IDS != '' }}
+        run: *check_settings
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
