@@ -1,12 +1,19 @@
 # Shared GitHub community files
 
-Start with the project's README and local policies. This public repository
-provides defaults for [jscraik](https://github.com/jscraik)'s public and private repositories.
+This repository provides community policies and templates for
+[jscraik](https://github.com/jscraik)'s public and private repositories.
+GitHub uses these defaults when a project has no local equivalent.
+Start with the affected project's README and local policies.
 
-- **Need help or can't use a form?** See [Support](SUPPORT.md) or email <jscraik@brainwav.io>.
-- **Found a bug or have a feature request?** Open an issue in the affected project.
-- **Suspect a security problem?** Report it privately using the project's policy
-  or the [shared security policy](SECURITY.md). Keep details out of public issues.
+## Start here
+
+| If you want to… | Start with… |
+| --- | --- |
+| Report a bug or request a feature | Open an issue in the affected project. If you need help or can't use a form, see [Support](SUPPORT.md) or email <jscraik@brainwav.io>. |
+| Report a security problem | Use the project's private reporting route or the [shared security policy](SECURITY.md). Keep details out of public issues. |
+| Contribute a change | Read [Contributing](CONTRIBUTING.md), [prepare PR evidence](#pull-request-evidence) and [run local checks](#portable-validation). |
+| Adopt shared files | Find the [policies and templates](#shared-policies-and-templates), then [check which defaults apply](#how-github-chooses-a-default). |
+| Administer repositories | Choose the [automation and governance guide](#automation-and-governance) for your task. |
 
 ## Shared policies and templates
 
@@ -63,166 +70,63 @@ environment, exact commands, results and limits. Explain any revision gap.
 Name the AI tool, its contribution and outstanding human review, or say no AI
 was used. Omit chat IDs, transcripts and private receipts.
 
-The [checklist workflow](.github/workflows/require-checklist.yml) runs two jobs.
+The [checklist workflow](.github/workflows/require-checklist.yml) runs three jobs.
 
-- **Evidence** uses the base commit's checker and template to check the
-  description, revisions, command results and completed checklist. Refresh
-  evidence after each push. Reviewers still need to verify the claims.
-- **Checklist** also reads comments. It excludes optional tasks and recognised
-  CodeRabbit controls. Finish each task before ticking it.
-
-Drafts can fail while evidence is incomplete. Passing both jobs doesn't
-authorise a merge.
-
-## Automation requires separate adoption
-
-Configure workflows and labels in each project. GitHub doesn't install them
-automatically. Set up [PR titles](.github/workflows/pr-title.yml), checklist
-enforcement and [PR labelling](.github/workflows/pr-labeler.yml) with local
-[path rules](.github/labeler.yml). Verify a real run before requiring a check.
-GitHub also supports [organisation workflow templates](https://docs.github.com/en/actions/how-tos/reuse-automations/create-workflow-templates).
-
-[Label sync](.github/workflows/label-sync.yml) runs daily, on manual dispatch
-and after changes to the [manifest](.github/labels.yml) or sync code on `main`.
-It covers enabled, unarchived repositories owned by jscraik, including private
-projects and excluding forks. It creates or updates shared labels by name,
-preserves other labels and checks the result. Removing a manifest entry leaves
-the label in place. Case-only conflicts require manual review.
-
-Give the owner's `LABEL_SYNC_TOKEN` metadata read and Issues write access to
-all repositories, including future ones. Run `python3 scripts/sync_labels.py --minimum 23`
-with the owner's GitHub CLI login to check without writing. Compare the project
-count with Actions. The minimum guards against reduced visibility but cannot
-detect every hidden repository. Review it after archiving projects. Rerun after
-correcting access or drift. Successful changes persist across retries.
-
-## Check default branch controls
-
-For company discovery and individually enrolled college projects, follow the
-[organisation governance guide](ORGANIZATION-GOVERNANCE.md). Each organisation
-has its own credentials, pilot and activation switches.
-
-Run `python3 -B scripts/governance.py` with the owner's authenticated GitHub CLI.
-Use `--details` only in a private terminal. GitHub Actions gets counts only.
-The checker reads active projects, including private projects and newly created
-repositories. Investigate access if fewer than 23 active or 9 private are visible.
-These minimums cannot detect every change in token scope.
-
-Without a publisher ID, the report covers branch controls and exits 2.
-Use `--app-id ID` for the reviewed GitHub App that publishes all three required
-checks. Add `--plan` to preview the proposed ruleset offline. No settings change.
-Exit 0 means the requested configuration was observed or the plan rendered.
-Exit 1 means drift. Exit 2 means incomplete evidence or invalid input.
-
-### Activate shared branch governance
-
-Restrict the two Actions environments to the `main` branch before adding secrets.
-Install a private GitHub App on all repositories with Checks write, Contents
-and Pull requests read, and webhooks off. Save its PEM as
-`GOVERNANCE_PRIVATE_KEY` in `governance-publisher`. In `governance-admin`,
-save a fine-grained `GOVERNANCE_ADMIN_TOKEN` with Administration write and
-Pull requests read, restricted to the private pilot first.
-
-Set repository variables `GOVERNANCE_APP_ID`, `GOVERNANCE_CLIENT_ID`,
-`GOVERNANCE_PILOT_ID` (numeric repository ID) and `GOVERNANCE_CI_PROFILES`.
-Map repository IDs to trusted check names and numeric publisher IDs, for
-example `{"123":{"tests":15368}}`. Use `"*"` only for a verified common
-profile. Unmapped projects need a profile before enforcement.
-
-For CircleCI commit statuses, grant the App **Commit statuses** read access
-and approve the installation update. Use the exact context and bot login,
-for example `{"123":{"ci/circleci: tests":"circleci-app[bot]"}}`.
-The publisher checks the latest status for the PR commit against the bot's
-numeric identity. A pending rerun, an unavailable status token or a different
-sender blocks that CI check. A mixed profile requires every source to pass.
-
-The publisher reports unmapped projects and withdraws any existing shared CI
-pass on open default-branch PRs when a profile disappears. The rules
-job still fails until every active project verifies. For a new project,
-confirm the real PR check names and issuers before adding its profile.
-Run the local audit with `--details` to identify missing protections.
-Keep this output private. After repository discovery and pilot verification
-succeed, the rules job logs one outcome per repository ID, with a branch name
-only for public repositories. If the first discovery fails, or the pilot has no
-profile, nothing is reported and the job stops. If pilot verification fails,
-only the pilot is reported and the job stops. If the final inventory re-check
-fails, outcomes were already logged. For other repositories, a missing profile,
-missing publisher proof and a saved rule not applying to the branch are
-distinct outcomes. The aggregate exit status is unchanged.
-
-| Reason | Meaning |
+| Job | What it checks |
 | --- | --- |
-| `effective_rules_match` | Saved and effective rules match the baseline. |
-| `ci_profile_missing` | No CI profile maps to the repository. |
-| `missing_current_publisher_proof` | No open PR carries current publisher proof. |
-| `managed_ruleset_missing` | Verify mode found no managed ruleset and did not create one. |
-| `configured_rules_mismatch`, `effective_branch_rules_mismatch`, `ruleset_*_mismatch` | A saved ruleset, or the rules applying to the branch, differ from the baseline. |
-| `api_or_evidence_unavailable` | A GitHub API call or evidence check failed, so the repository is unverified. In apply mode the ruleset may already have been created before a later step failed. |
+| `evidence` | Uses the base commit's template and checker to validate the description, revisions, command results and completed checklist. Refresh evidence after each push. |
+| `checklist` | Checks tasks in the description and comments. It skips tasks marked `(optional)` and bot controls with a recognised hidden `checkboxId` marker. Finish each task before ticking it. |
+| `artifact-advisory` | Uses the default branch's validator to inspect PR stacks and artifacts. [Advisory findings](PR-SHEPHERD.md#stack-and-artifact-advisory) do not block submission or merge. |
 
-Other reasons name a repository, pull-request or merge-method precondition.
+Drafts can fail while evidence is incomplete. Reviewers still need to
+verify the claims. Passing checks alone does not authorise a merge.
 
-To inspect a named branch without publishing checks or changing settings:
+<a id="automation-requires-separate-adoption"></a>
+<a id="check-default-branch-controls"></a>
+<a id="activate-shared-branch-governance"></a>
+<a id="pr-classification"></a>
 
-```sh
-python3 -B scripts/verify_governance_branch.py OWNER/REPO BRANCH
-```
+## Automation and governance
 
-Use an authenticated GitHub CLI session. The report shows the observed branch
-tip, whether GitHub marks the branch protected, and required check names and
-source App IDs from active rulesets. Classic branch protection check names and
-whether the checks passed on a PR are not included, and the report says so with
-`"classic_protection": "not_inspected"`: an empty check list is not proof that
-nothing is required. Keep the report private.
+GitHub doesn't install workflows or labels when a project inherits community
+files. Adopt automation separately and verify a real run before requiring a check.
 
-1. Run **Shared branch governance** in `publish` mode. Check a non-draft
-   same-repository PR. Require successful CI and clean Codex and CodeRabbit
-   summaries for its head. Push again and verify the old evidence cannot pass.
-2. Once CI, review and labels pass again, run `apply`, then `verify`. Apply creates
-   missing rules only with fresh PR proof. Verify reads saved and effective
-   rules. Existing protections stay in place. Close the test PR without merging.
-3. After pilot verification, extend admin access and set `GOVERNANCE_ROLLOUT`
-   to `enabled`. The 15-minute schedule discovers active projects including new
-   repositories. A project without a qualifying PR stays pending. Check the
-   verified count and run the audit above before claiming full coverage.
-
-Keep publishing while rolling back. Disable rollout first, then remove only
-the verified shared ruleset where necessary. Stop publishing only once no
-branch depends on the checks.
-
-### PR classification
-
-For a non-draft PR from a unique branch head in the same repository targeting
-the default branch, use a title such as `fix(parser): handle empty input`.
-The publisher maps `fix` to `type: bug`, `feat` to `type: feature` and `revert`
-to `type: chore`. Other supported prefixes are `docs`, `chore`, `refactor`,
-`perf`, `test`, `build`, `ci`, `security` and `enhancement`. Scope and a
-breaking-change marker are optional.
-
-The shared publisher uses `LABEL_SYNC_TOKEN` for PR label writes. It replaces
-only obsolete shared types, adds [matching areas](.github/labeler.yml) and
-leaves project labels, status, priority and existing areas alone. No area
-match is required. The App reads the PR back before passing `governance/labels`.
-The shared ruleset requires that check from the configured App. A changed
-title or removed label on the same commit can leave an old result until
-the next scheduled run. Run `publish` to refresh immediately.
+- [Workflows and labels](WORKFLOWS-AND-LABELS.md) covers project setup,
+  label synchronisation and how PR titles and paths affect labels.
+- [Personal branch governance](BRANCH-GOVERNANCE.md) covers read-only checks,
+  [pilot activation](BRANCH-GOVERNANCE.md#activate-shared-branch-governance),
+  rollout, diagnostics and rollback for jscraik repositories.
+- [Organisation governance](ORGANIZATION-GOVERNANCE.md) covers company discovery
+  and individually enrolled college projects. Each organisation has its own
+  credentials, pilot and activation switches.
+- [Shared dependency audit](OSV-AUDIT.md) explains lockfile checks and OSV evidence.
 
 <!-- AGENT-FIRST-WORKFLOW:START -->
 ## Portable validation
 
-From this repository's root, use Python 3.11 or later with PyYAML 6.
+Run these checks from this repository's root with Python 3.11 or later and
+[PyYAML 6](CONTRIBUTING.md#changing-the-shared-defaults).
 
 ```sh
-python3 scripts/verify-community.py
+python3 -B scripts/verify-community.py
 python3 -B -m unittest discover -s scripts
 git diff --check
 git diff --cached --check
 ```
 
-These commands check the template, forms and label manifest, run regression
-tests and check unstaged and staged changes for whitespace errors. To compare
-a local PR template, replace the example path in
-`python3 scripts/verify-community.py --template path/to/local-template.md`.
+Look for `PASS` from the template, forms and label checks, then `OK` from
+the regression tests. Both Git checks are silent when they find no whitespace
+errors in unstaged and staged changes.
+
+To compare a local PR template, replace the example path in
+`python3 -B scripts/verify-community.py --template path/to/local-template.md`.
 
 Configured maintainers must also run the [verification wrapper](AGENTS.md#verification).
 Record GitHub previews and hosted workflow results separately from local checks.
 <!-- AGENT-FIRST-WORKFLOW:END -->
+
+## Licence and reuse
+
+This repository has no licence file. Check the destination project's
+[licence and contribution terms](CONTRIBUTING.md#licensing). If the terms
+for reuse are unclear, [ask the maintainer](SUPPORT.md) before copying files.
