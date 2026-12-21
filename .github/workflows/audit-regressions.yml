@@ -12,6 +12,11 @@ on:
       - .github/workflows/governance-owner.yml
       - .github/workflows/stack-merge.yml
       - scripts/governance.py
+      - scripts/sync_labels.py
+      - scripts/review_evidence.py
+      - scripts/sdk_policy/hosted_bot_reviews.py
+      - scripts/test_review_evidence.py
+      - scripts/dots-review-*.json
       - scripts/stack_*.py
       - scripts/publish_governance.py
       - scripts/test_governance_stack.py
@@ -32,3 +37,5 @@ jobs:
         run: python3 -B -m unittest discover -s scripts -p test_osv_audit.py -v
       - name: Test stack audit budgets and check withdrawals
         run: python3 -B -m unittest discover -s scripts -p test_governance_stack.py -v
+      - name: Test review coverage, findings and approval
+        run: python3 -B -m unittest discover -s scripts -p test_review_evidence.py -v

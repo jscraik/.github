@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 from sync_labels import OWNER, eligible, github, repositories, require_coverage, rows, target_owner
 
@@ -196,7 +197,100 @@ def report(active_repos, app, details):
     return report
 
 
+def approval_audit(subject):
+    from review_evidence import PROVIDERS
+
+    if "required_approvers" not in subject:
+        return {"status": "unknown"}
+    if not isinstance(subject["required_approvers"], list):
+        raise ValueError("Expected named approvers")
+    names = {value.casefold() for value in subject["required_approvers"]}
+    conflicts = [login for key, login in PROVIDERS.items()
+                 if names.intersection({key, login, login.removesuffix("[bot]")})]
+    return {"status": "incompatible" if conflicts else "consistent",
+            "findings_only_approvers": conflicts}
+
+
+def observed(subject, field, allowed):
+    record = subject.get(field, {})
+    if record.get("head") != subject["head"]:
+        return "stale" if record else "unknown"
+    if field == "maintainer_approval" and record.get("status") == "approved":
+        if record.get("actor_type") != "User" or record.get("verified_maintainer") is not True:
+            return "unverified"
+    return record["status"] if record.get("status") in allowed else "unknown"
+
+
+def changes_requested(subject):
+    pending = set()
+    for row in subject.get("reviews", []):
+        reviewer = (row.get("user") or {}).get("id")
+        if row["state"] == "CHANGES_REQUESTED":
+            if type(reviewer) is not int or reviewer <= 0:
+                return True
+            pending.add(reviewer)
+        elif (row["state"] == "APPROVED" and row["commit_id"] == subject["head"]
+              and type(reviewer) is int):
+            pending.discard(reviewer)
+    return bool(pending)
+
+
+def thread_status(subject):
+    threads = subject.get("threads")
+    if not isinstance(threads, dict) or not threads.get("head"):
+        return "unknown"
+    if threads["head"] != subject["head"]:
+        return "stale"
+    count, total = threads.get("open"), threads.get("total")
+    if type(count) is not int or type(total) is not int or not 0 <= count <= total:
+        return "unknown"
+    return "open" if count else "resolved"
+
+
+def findings(subject, coverage):
+    status = observed(subject, "blocking_findings", ("open", "clear"))
+    threads = thread_status(subject)
+    if status == "open" or changes_requested(subject) or threads == "open":
+        return "open"
+    if any(row.get("unresolved_findings") is True and row.get("revision") == "current"
+           for result in coverage["reviews"].values() for row in (result, *result.get("events", ()))):
+        return "unverified"
+    return status if threads == "resolved" else threads
+
+
+def approval(subject):
+    if "maintainer_approval" in subject:
+        return observed(subject, "maintainer_approval", ("approved", "pending", "declined"))
+    if subject.get("review_inventory_head") != subject["head"] or "reviews" not in subject:
+        return "unknown"
+    for row in subject["reviews"]:
+        if row["state"] == "APPROVED" and row["commit_id"] == subject["head"] and row["user"]["type"] == "User":
+            return "unverified"
+    return "none"
+
+
+def review_report(subject):
+    from review_evidence import SHA, coverage
+
+    if not SHA.fullmatch(subject["head"]):
+        raise ValueError("Expected full head SHA")
+    identity = {key: subject[key] for key in ("repository", "branch", "pr", "head")}
+    result = coverage(subject)
+    return {**identity, "approval_rules": approval_audit(subject),
+            "ci": observed(subject, "ci", ("passed", "failed", "pending")),
+            "review_coverage": result, "threads": subject.get("threads"),
+            "blocking_findings": findings(subject, result),
+            "maintainer_approval": approval(subject)}
+
+
 def execute(args):
+    if getattr(args, "review_snapshot", None):
+        if args.plan or args.stack_base or os.getenv("GITHUB_ACTIONS"):
+            raise ValueError("Local report only")
+        subjects = json.loads(args.review_snapshot.read_text(encoding="utf-8"))
+        if not isinstance(subjects, list) or not subjects:
+            raise ValueError("Missing review subjects")
+        return {"status": "report_only", "branches": [review_report(s) for s in subjects]}
     if getattr(args, "stack_base", None):
         if not args.plan:
             raise ValueError("Stack plans are read only")
@@ -213,6 +307,7 @@ def execute(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--review-snapshot", type=Path, help="Audit local PR observations without enforcement")
     parser.add_argument("--app-id", type=int, help="Trusted check publisher's GitHub App ID")
     parser.add_argument("--plan", action="store_true", help="Print proposed ruleset without writing")
     parser.add_argument("--merge-app-id", type=int, help="Separate PR-only merger for stack plans")
@@ -220,7 +315,7 @@ def main():
     parser.add_argument("--details", action="store_true", help="Include private results locally")
     try:
         result = execute(parser.parse_args())
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, IndexError):
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, IndexError, AttributeError):
         print(json.dumps({"schema": 1, "status": "unknown", "action": "check access and inventory"}))
         return 2
     print(json.dumps(result, sort_keys=True))
