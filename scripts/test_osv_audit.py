@@ -12,6 +12,7 @@ from osv_inventory import (
     Lock,
     Target,
     npm_inventory,
+    npm_sources,
     prepare_npm,
     prepare_pypi,
     require_prepared_npm,
@@ -214,6 +215,83 @@ class RegistryTests(unittest.TestCase):
         packages = {"node_modules/a": self.entry, "node_modules/b": self.entry | {"resolved": self.url + ".other"}}
         with self.assertRaisesRegex(ValueError, "conflicting npm"):
             npm_inventory(json.dumps({"lockfileVersion": 3, "packages": packages}).encode())
+
+
+class WorkspaceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.widget = {"version": "1.0.0", "integrity": INTEGRITY,
+                       "resolved": "https://registry.npmjs.org/widget/-/widget-1.0.0.tgz"}
+        self.packages = {
+            "": {"workspaces": ["apps/*", "packages/*"]},
+            "apps/site": {"name": "@example/site", "version": "0.5.0"},
+            "packages/kit": {"version": "0.5.0"},
+            "node_modules/@example/site": {"resolved": "apps/site", "link": True},
+            "node_modules/kit": {"resolved": "packages/kit", "link": True},
+            "apps/site/node_modules/widget": self.widget,
+        }
+
+    def contents(self, packages=None, version=3, **extra) -> bytes:
+        data = {"lockfileVersion": version, "packages": self.packages if packages is None else packages}
+        return json.dumps(data | extra).encode()
+
+    def test_workspaces_and_links_are_local_and_nested_packages_are_checked(self) -> None:
+        self.assertEqual(npm_sources(self.contents()), (
+            {("widget", "1.0.0")}, {("@example/site", "0.5.0"), ("kit", "0.5.0")},
+        ))
+
+    def test_scanner_may_report_workspace_members(self) -> None:
+        registry, local = npm_sources(self.contents())
+        lock = Lock("package-lock.json", "npm", b"lock", frozenset(registry), frozenset(local))
+        rows = [{"package": {"name": name, "version": version, "ecosystem": "npm"}}
+                for name, version in registry | local]
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "report.json"
+            for listed in (rows, [row for row in rows if row["package"]["name"] == "widget"]):
+                write_json(report, {"lockfile": lock.name, "packages": listed, "exit": 0})
+                self.assertEqual(evidence_row(lock, report)["package_versions"], 1)
+
+    def test_registry_checks_still_apply_beside_workspaces(self) -> None:
+        for changes in ({"resolved": None}, {"integrity": None}, {"resolved": "git+ssh://git@github.com/a/b.git"}):
+            entry = {key: value for key, value in (self.widget | changes).items() if value is not None}
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                npm_inventory(self.contents(self.packages | {"apps/site/node_modules/widget": entry}))
+
+    def test_unsupported_local_sources_are_rejected(self) -> None:
+        link = {"link": True}
+        cases = {
+            "outside the workspaces": {"vendor/x": {"version": "1"},
+                                       "node_modules/x": link | {"resolved": "vendor/x"}},
+            "outside the repository": {"../x": {"version": "1"}, "node_modules/x": link | {"resolved": "../x"}},
+            "deeper than the pattern": {"apps/a/b": {"version": "1"},
+                                        "node_modules/x": link | {"resolved": "apps/a/b"}},
+            "remote link": {"node_modules/x": link | {"resolved": "https://example.com/x"}},
+            "missing member": {"node_modules/x": link | {"resolved": "apps/missing"}},
+            "member without a link": {"apps/unlinked": {"version": "1"}},
+            "member with a source": {"apps/site": {"version": "1", "resolved": self.widget["resolved"]}},
+            "link flag on a member": {"apps/site": {"version": "1", "link": True}},
+            "link with integrity": {"node_modules/kit": link | {"resolved": "packages/kit", "integrity": INTEGRITY}},
+        }
+        for name, changes in cases.items():
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                npm_inventory(self.contents(self.packages | changes))
+        with self.assertRaises(ValueError):
+            npm_inventory(self.contents(self.packages | {"": {}}))
+
+    def test_workspace_cannot_hide_a_registry_identity(self) -> None:
+        member = {"apps/site": {"name": "widget", "version": "1.0.0"}}
+        with self.assertRaisesRegex(ValueError, "shares a name and version"):
+            npm_sources(self.contents(self.packages | member))
+
+    def test_v2_legacy_tree_matches_workspaces(self) -> None:
+        legacy = dict(self.widget)
+        dependencies = {
+            "@example/site": {"version": "file:apps/site", "dependencies": {"widget": legacy}},
+            "kit": {"version": "file:packages/kit"},
+        }
+        self.assertEqual(npm_inventory(self.contents(version=2, dependencies=dependencies)), {("widget", "1.0.0")})
+        for changed in ({"version": "file:apps/site"}, {"version": "file:vendor/kit"}):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                npm_inventory(self.contents(version=2, dependencies=dependencies | {"kit": changed}))
 
 
 class PyPIRegistryTests(unittest.TestCase):

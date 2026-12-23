@@ -9,6 +9,7 @@ import subprocess
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -118,9 +119,50 @@ def npm_package(location: str, entry: dict[str, Any]) -> Package:
     return package(entry.get("name", name), entry["version"], "npm")
 
 
+def workspace_path(location: str, patterns: list[str]) -> bool:
+    """Accept a repository directory that the root package declares as a workspace."""
+    parts = location.split("/")
+    if "\\" in location or {"", ".", "..", "node_modules"} & set(parts):
+        return False
+    return any(
+        len(parts) == len(wanted) and all(map(fnmatchcase, parts, wanted))
+        for wanted in (pattern.removeprefix("./").rstrip("/").split("/") for pattern in patterns)
+    )
+
+
+def npm_workspaces(entries: dict[str, Any]) -> tuple[dict[str, str], set[str]]:
+    """Return workspace link locations with their targets, and the workspace member locations."""
+    root = object_value(entries.get("", {}))
+    patterns = [string(pattern) for pattern in array(root.get("workspaces", []))]
+    links, members = {}, set()
+    for location, value in entries.items():
+        entry = object_value(value)
+        if location.startswith("node_modules/") and entry.get("link") is True:
+            member = string(entry.get("resolved"))
+            if (set(entry) - {"resolved", "link", "dev", "optional", "peer", "devOptional"}
+                    or not workspace_path(member, patterns) or member not in entries):
+                raise ValueError(f"unsupported npm link at {location!r}")
+            links[location] = member
+    for member in links.values():
+        if {"resolved", "integrity", "link"} & set(object_value(entries[member])):
+            raise ValueError(f"unsupported npm workspace at {member!r}")
+        members.add(member)
+    return links, members
+
+
+def workspace_packages(entries: dict[str, Any]) -> set[Package]:
+    """Identify versioned workspace members, which the scanner reports beside registry packages."""
+    _, members = npm_workspaces(entries)
+    return {
+        package(entries[member].get("name", PurePosixPath(member).name), entries[member]["version"], "npm")
+        for member in members if "version" in entries[member]
+    }
+
+
 def check_legacy_dependencies(entries: dict[str, Any], dependencies: Any) -> None:
     """Match each npm 6 record to its physical install location before deduplication."""
-    remaining = set(entries) - {""}
+    links, members = npm_workspaces(entries)
+    remaining = set(entries) - {""} - members
     pending = [("", dependencies)]
     while pending:
         prefix, children = pending.pop()
@@ -132,6 +174,12 @@ def check_legacy_dependencies(entries: dict[str, Any], dependencies: Any) -> Non
                 raise ValueError(f"unexpected legacy npm dependency at {location!r}")
             remaining.remove(location)
             legacy = object_value(value)
+            if location in links:
+                if legacy.get("version") != f"file:{links[location]}" or "resolved" in legacy:
+                    raise ValueError(f"legacy npm workspace mismatch at {location!r}")
+                if "dependencies" in legacy:
+                    pending.append((links[location] + "/", legacy["dependencies"]))
+                continue
             entry = entries[location]
             actual, version = npm_package(location, entry)
             expected = version if actual == name else f"npm:{actual}@{version}"
@@ -149,9 +197,10 @@ def npm_artifacts(contents: bytes) -> dict[Package, tuple[str, str]]:
     if data["lockfileVersion"] not in (2, 3):
         raise ValueError("expected npm lockfile version 2 or 3")
     entries = object_value(data["packages"])
+    links, members = npm_workspaces(entries)
     artifacts = {}
     for location, entry in entries.items():
-        if not location:
+        if not location or location in links or location in members:
             continue
         key = npm_package(location, object_value(entry))
         integrity = string(entry.get("integrity"))
@@ -167,6 +216,14 @@ def npm_artifacts(contents: bytes) -> dict[Package, tuple[str, str]]:
 
 def npm_inventory(contents: bytes) -> set[Package]:
     return set(npm_artifacts(contents))
+
+
+def npm_sources(contents: bytes) -> tuple[set[Package], set[Package]]:
+    registry = npm_inventory(contents)
+    local = workspace_packages(object_value(object_value(json.loads(contents))["packages"]))
+    if registry & local:
+        raise ValueError("npm workspace shares a name and version with a registry package")
+    return registry, local
 
 
 def registry_json(url: str) -> dict[str, Any]:
@@ -295,7 +352,7 @@ def read_lock(root: Path, revision: str, name: str) -> Lock:
     if ecosystem == "PyPI":
         packages, local = source_inventory(array(tomllib.loads(contents.decode())["package"]))
     else:
-        packages, local = npm_inventory(contents), set()
+        packages, local = npm_sources(contents)
     if not packages:
         raise ValueError("the lockfile contains no supported registry packages")
     return Lock(name, ecosystem, contents, frozenset(packages), frozenset(local))
