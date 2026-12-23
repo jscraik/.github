@@ -26,6 +26,14 @@ outside those patterns block the audit. Dependencies installed for a
 workspace are checked like any other registry package. Receipts list each
 versioned member under `local_roots`.
 
+A bundled dependency ships inside its parent's tarball and has no `resolved`
+URL or `integrity` of its own. The runner accepts an `inBundle` entry only
+inside a registry package that passes both checks and reaches it through
+`bundleDependencies`, directly or through other bundled packages.
+Preparation also requires the registry's version record to declare that
+bundle. Bundled versions are scanned for advisories, but they come from the
+lockfile: the runner does not unpack the tarball to confirm them.
+
 Each declared lockfile must contain at least one supported registry package.
 An empty lockfile or one with only a local root blocks the audit before
 scanning. The error names the file. Receipt verification applies the same rule.

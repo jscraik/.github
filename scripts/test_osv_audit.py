@@ -294,6 +294,88 @@ class WorkspaceTests(unittest.TestCase):
                 npm_inventory(self.contents(version=2, dependencies=dependencies | {"kit": changed}))
 
 
+class BundleTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.inputs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.url = "https://registry.npmjs.org/host/-/host-1.0.0.tgz"
+        self.host = {"version": "1.0.0", "resolved": self.url, "integrity": INTEGRITY,
+                     "bundleDependencies": ["direct"]}
+        inside = {"inBundle": True, "version": "2.0.0"}
+        self.packages = {
+            "node_modules/host": self.host,
+            "node_modules/host/node_modules/direct": inside | {"dependencies": {"indirect": "^2"}},
+            "node_modules/host/node_modules/indirect": inside | {"peerDependencies": {"nested": "^2"}},
+            "node_modules/host/node_modules/indirect/node_modules/nested": inside,
+        }
+        self.metadata = {"name": "host", "version": "1.0.0", "bundledDependencies": ["direct"],
+                         "dist": {"tarball": self.url, "integrity": INTEGRITY}}
+        self.fetch = self.enterContext(patch("osv_inventory.subprocess.check_output"))
+        self.fetch.return_value = json.dumps(self.metadata).encode()
+
+    def contents(self, packages=None, version=3, **extra) -> bytes:
+        data = {"lockfileVersion": version, "packages": self.packages if packages is None else packages}
+        return json.dumps(data | extra).encode()
+
+    def candidate(self, packages=None) -> Target:
+        contents = self.contents(packages)
+        lock = Lock("package-lock.json", "npm", contents, frozenset(npm_inventory(contents)), frozenset())
+        return Target("a" * 40, "a" * 40, (lock,))
+
+    def test_declared_bundle_stays_in_the_scanned_inventory(self) -> None:
+        self.assertEqual(npm_inventory(self.contents()), {
+            ("host", "1.0.0"), ("direct", "2.0.0"), ("indirect", "2.0.0"), ("nested", "2.0.0"),
+        })
+        prepare_npm(self.candidate(), self.inputs)
+        require_prepared_npm(self.candidate(), self.inputs)
+        self.fetch.assert_called_once()
+
+    def test_unproven_bundle_entries_are_rejected(self) -> None:
+        inside = {"inBundle": True, "version": "1.0.0"}
+        cases = {
+            "undeclared": {"node_modules/host/node_modules/extra": inside},
+            "not marked bundled": {"node_modules/host/node_modules/direct": {"version": "2.0.0"}},
+            "parent without bundle": {"node_modules/host": {k: v for k, v in self.host.items()
+                                                            if k != "bundleDependencies"}},
+            "parent without integrity": {"node_modules/host": {k: v for k, v in self.host.items()
+                                                               if k != "integrity"}},
+            "outside the parent": {"node_modules/direct": inside},
+            "missing parent": {"node_modules/gone/node_modules/direct": inside},
+            "workspace parent": {"": {"workspaces": ["apps/*"]},
+                                 "apps/site": {"version": "1", "bundleDependencies": ["direct"]},
+                                 "node_modules/site": {"resolved": "apps/site", "link": True},
+                                 "apps/site/node_modules/direct": inside},
+            "integrity without source": {"node_modules/host/node_modules/direct": inside | {"integrity": INTEGRITY}},
+        }
+        for name, changes in cases.items():
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                npm_inventory(self.contents(self.packages | changes))
+
+    def test_lockfile_cannot_invent_a_bundle(self) -> None:
+        for published in ([], ["other"], None):
+            self.fetch.return_value = json.dumps(self.metadata | {"bundledDependencies": published}).encode()
+            with self.subTest(published=published):
+                with self.assertRaisesRegex(ValueError, "does not publish the locked bundle"):
+                    prepare_npm(self.candidate(), self.inputs)
+                self.assertFalse((self.inputs / "npm-registry.json").exists())
+
+    def test_offline_replay_is_bound_to_bundled_versions(self) -> None:
+        prepare_npm(self.candidate(), self.inputs)
+        location = "node_modules/host/node_modules/direct"
+        changed = self.packages | {location: self.packages[location] | {"version": "2.0.1"}}
+        with self.assertRaisesRegex(ValueError, "prepared npm"):
+            require_prepared_npm(self.candidate(changed), self.inputs)
+
+    def test_v2_legacy_tree_matches_bundled_entries(self) -> None:
+        packages = {key: self.packages[key] for key in list(self.packages)[:2]}
+        direct = {"version": "2.0.0", "bundled": True}
+        host = {"version": "1.0.0", "resolved": self.url, "integrity": INTEGRITY, "dependencies": {"direct": direct}}
+        contents = self.contents(packages, 2, dependencies={"host": host})
+        self.assertEqual(npm_inventory(contents), {("host", "1.0.0"), ("direct", "2.0.0")})
+        direct["version"] = "2.0.1"
+        with self.assertRaisesRegex(ValueError, "legacy npm artifact mismatch"):
+            npm_inventory(self.contents(packages, 2, dependencies={"host": host}))
+
+
 class PyPIRegistryTests(unittest.TestCase):
     def setUp(self) -> None:
         self.inputs = Path(self.enterContext(tempfile.TemporaryDirectory()))
