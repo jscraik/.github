@@ -9,6 +9,7 @@ import subprocess
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -118,9 +119,107 @@ def npm_package(location: str, entry: dict[str, Any]) -> Package:
     return package(entry.get("name", name), entry["version"], "npm")
 
 
+def workspace_path(location: str, patterns: list[str]) -> bool:
+    """Accept a repository directory that the root package declares as a workspace."""
+    parts = location.split("/")
+    if "\\" in location or {"", ".", "..", "node_modules"} & set(parts):
+        return False
+    return any(
+        len(parts) == len(wanted) and all(map(fnmatchcase, parts, wanted))
+        for wanted in (pattern.removeprefix("./").rstrip("/").split("/") for pattern in patterns)
+    )
+
+
+def npm_workspaces(entries: dict[str, Any]) -> tuple[dict[str, str], set[str]]:
+    """Return workspace link locations with their targets, and the workspace member locations."""
+    root = object_value(entries.get("", {}))
+    patterns = [string(pattern) for pattern in array(root.get("workspaces", []))]
+    links, members = {}, set()
+    for location, value in entries.items():
+        entry = object_value(value)
+        if location.startswith("node_modules/") and entry.get("link") is True:
+            member = string(entry.get("resolved"))
+            if (set(entry) - {"resolved", "link", "dev", "optional", "peer", "devOptional"}
+                    or not workspace_path(member, patterns) or member not in entries):
+                raise ValueError(f"unsupported npm link at {location!r}")
+            links[location] = member
+    for member in links.values():
+        if {"resolved", "integrity", "link"} & set(object_value(entries[member])):
+            raise ValueError(f"unsupported npm workspace at {member!r}")
+        members.add(member)
+    return links, members
+
+
+def workspace_packages(entries: dict[str, Any]) -> set[Package]:
+    """Identify versioned workspace members, which the scanner reports beside registry packages."""
+    _, members = npm_workspaces(entries)
+    return {
+        package(entries[member].get("name", PurePosixPath(member).name), entries[member]["version"], "npm")
+        for member in members if "version" in entries[member]
+    }
+
+
+def without_artifact(entry: dict[str, Any]) -> bool:
+    return entry.get("inBundle") is True and not {"resolved", "integrity", "link"} & set(entry)
+
+
+def bundle_owner(location: str, entries: dict[str, Any]) -> str:
+    """Return the installed package whose tarball would carry a bundled location."""
+    owner = location.rpartition("/node_modules/")[0]
+    while owner and object_value(entries.get(owner)).get("inBundle") is True:
+        owner = owner.rpartition("/node_modules/")[0]
+    if "/node_modules/" not in f"/{owner}":
+        raise ValueError(f"bundled npm package has no registry parent at {location!r}")
+    return owner
+
+
+def bundle_resolution(entries: dict[str, Any], owner: str, start: str, name: str) -> str | None:
+    """Resolve a dependency name the way Node does, without leaving the owning package."""
+    while True:
+        location = f"{start}/node_modules/{name}"
+        if location in entries:
+            return location
+        if start == owner:
+            return None
+        start = start.rpartition("/node_modules/")[0]
+
+
+def declared_bundle(entries: dict[str, Any], owner: str) -> set[str]:
+    """Follow the owner's bundleDependencies, then what those bundled packages depend on."""
+    pending = [(owner, string(name)) for name in array(entries[owner].get("bundleDependencies", []))]
+    reached: set[str] = set()
+    while pending:
+        start, name = pending.pop()
+        location = bundle_resolution(entries, owner, start, name)
+        if location is None or location in reached or object_value(entries[location]).get("inBundle") is not True:
+            continue
+        reached.add(location)
+        for field in ("dependencies", "optionalDependencies", "peerDependencies"):
+            pending += [(location, child) for child in object_value(entries[location].get(field, {}))]
+    return reached
+
+
+def npm_bundles(entries: dict[str, Any]) -> dict[str, tuple[str, Package]]:
+    """Map each bundled location without its own artifact to its owner and identity."""
+    bundles, declared = {}, {}
+    for location, entry in entries.items():
+        if not location or not without_artifact(object_value(entry)):
+            continue
+        owner = bundle_owner(location, entries)
+        if owner not in declared:
+            declared[owner] = declared_bundle(entries, owner)
+        if location not in declared[owner]:
+            raise ValueError(f"undeclared bundled npm package at {location!r}")
+        name = location.rpartition("/node_modules/")[2]
+        bundles[location] = owner, package(entry.get("name", name), entry["version"], "npm")
+    return bundles
+
+
 def check_legacy_dependencies(entries: dict[str, Any], dependencies: Any) -> None:
     """Match each npm 6 record to its physical install location before deduplication."""
-    remaining = set(entries) - {""}
+    links, members = npm_workspaces(entries)
+    bundles = npm_bundles(entries)
+    remaining = set(entries) - {""} - members
     pending = [("", dependencies)]
     while pending:
         prefix, children = pending.pop()
@@ -132,11 +231,17 @@ def check_legacy_dependencies(entries: dict[str, Any], dependencies: Any) -> Non
                 raise ValueError(f"unexpected legacy npm dependency at {location!r}")
             remaining.remove(location)
             legacy = object_value(value)
+            if location in links:
+                if legacy.get("version") != f"file:{links[location]}" or "resolved" in legacy:
+                    raise ValueError(f"legacy npm workspace mismatch at {location!r}")
+                if "dependencies" in legacy:
+                    pending.append((links[location] + "/", legacy["dependencies"]))
+                continue
             entry = entries[location]
-            actual, version = npm_package(location, entry)
+            actual, version = bundles[location][1] if location in bundles else npm_package(location, entry)
             expected = version if actual == name else f"npm:{actual}@{version}"
-            if (legacy.get("version") != expected or legacy.get("resolved") != entry["resolved"]
-                    or legacy.get("integrity") != entry["integrity"]):
+            if (legacy.get("version") != expected or legacy.get("resolved") != entry.get("resolved")
+                    or legacy.get("integrity") != entry.get("integrity")):
                 raise ValueError(f"legacy npm artifact mismatch at {location!r}")
             if "dependencies" in legacy:
                 pending.append((location + "/", legacy["dependencies"]))
@@ -149,9 +254,11 @@ def npm_artifacts(contents: bytes) -> dict[Package, tuple[str, str]]:
     if data["lockfileVersion"] not in (2, 3):
         raise ValueError("expected npm lockfile version 2 or 3")
     entries = object_value(data["packages"])
+    links, members = npm_workspaces(entries)
+    bundles = npm_bundles(entries)
     artifacts = {}
     for location, entry in entries.items():
-        if not location:
+        if not location or location in links or location in members or location in bundles:
             continue
         key = npm_package(location, object_value(entry))
         integrity = string(entry.get("integrity"))
@@ -165,8 +272,28 @@ def npm_artifacts(contents: bytes) -> dict[Package, tuple[str, str]]:
     return artifacts
 
 
+def npm_bundled(contents: bytes) -> dict[Package, tuple[set[str], set[Package]]]:
+    """Group bundled declarations and identities by the registry package that ships them."""
+    entries = object_value(object_value(json.loads(contents))["packages"])
+    owners: dict[Package, tuple[set[str], set[Package]]] = {}
+    for owner, identity in npm_bundles(entries).values():
+        declared, packages = owners.setdefault(npm_package(owner, entries[owner]), (set(), set()))
+        declared.update(entries[owner]["bundleDependencies"])
+        packages.add(identity)
+    return owners
+
+
 def npm_inventory(contents: bytes) -> set[Package]:
-    return set(npm_artifacts(contents))
+    bundled = (packages for _, packages in npm_bundled(contents).values())
+    return set(npm_artifacts(contents)).union(*bundled)
+
+
+def npm_sources(contents: bytes) -> tuple[set[Package], set[Package]]:
+    registry = npm_inventory(contents)
+    local = workspace_packages(object_value(object_value(json.loads(contents))["packages"]))
+    if registry & local:
+        raise ValueError("npm workspace shares a name and version with a registry package")
+    return registry, local
 
 
 def registry_json(url: str) -> dict[str, Any]:
@@ -174,7 +301,7 @@ def registry_json(url: str) -> dict[str, Any]:
     return object_value(json.loads(subprocess.check_output(command, timeout=70)))
 
 
-def registry_artifact(key: Package) -> tuple[str, str]:
+def registry_version(key: Package) -> dict[str, Any]:
     name, version = key
     if not re.fullmatch(r"(?:@[\w.-]+/)?[\w~-][\w.~-]*", name) or not re.fullmatch(r"\d[\w.+-]*", version):
         raise ValueError(f"invalid npm registry identity {key!r}")
@@ -182,28 +309,52 @@ def registry_artifact(key: Package) -> tuple[str, str]:
     metadata = registry_json(url)
     if (metadata["name"], metadata["version"]) != key:
         raise ValueError(f"npm registry identity mismatch for {key!r}")
+    return metadata
+
+
+def registry_artifact(key: Package, bundled: set[str]) -> tuple[str, str]:
+    """Return the published artifact after checking any bundle the lockfile claims for it."""
+    metadata = registry_version(key)
+    published = metadata.get("bundleDependencies", metadata.get("bundledDependencies", []))
+    if published is True:
+        published = list(object_value(metadata.get("dependencies", {})))
+    if not bundled <= set(map(string, array(published or []))):
+        raise ValueError(f"npm registry does not publish the locked bundle of {key!r}")
     dist = object_value(metadata["dist"])
     return string(dist["tarball"]), string(dist["integrity"])
 
 
-def npm_manifest(candidate: Target) -> list[list[str]]:
-    artifacts = {}
+def npm_manifest(candidate: Target) -> list[list[Any]]:
+    artifacts: dict[Package, tuple[str, str]] = {}
+    bundles: dict[Package, tuple[set[str], set[Package]]] = {}
     for lock in candidate.locks:
-        if lock.ecosystem == "npm":
-            for key, artifact in npm_artifacts(lock.contents).items():
-                if artifacts.setdefault(key, artifact) != artifact:
-                    raise ValueError(f"conflicting npm artifacts for {key!r}")
-    return [[*key, *artifact] for key, artifact in sorted(artifacts.items())]
+        if lock.ecosystem != "npm":
+            continue
+        for key, artifact in npm_artifacts(lock.contents).items():
+            if artifacts.setdefault(key, artifact) != artifact:
+                raise ValueError(f"conflicting npm artifacts for {key!r}")
+        for key, (declared, packages) in npm_bundled(lock.contents).items():
+            merged = bundles.setdefault(key, (set(), set()))
+            merged[0].update(declared)
+            merged[1].update(packages)
+    rows: list[list[Any]] = []
+    for key, artifact in sorted(artifacts.items()):
+        rows.append([*key, *artifact])
+        if key in bundles:
+            declared, packages = bundles[key]
+            rows[-1] += [sorted(declared), [list(item) for item in sorted(packages)]]
+    return rows
 
 
 def prepare_npm(candidate: Target, inputs: Path) -> None:
     manifest = npm_manifest(candidate)
     if not manifest:
         return
-    keys = [(name, version) for name, version, _, _ in manifest]
+    keys = [(row[0], row[1]) for row in manifest]
+    bundled = [set(row[4]) if len(row) > 4 else set() for row in manifest]
     with ThreadPoolExecutor(max_workers=8) as pool:
-        for row, trusted in zip(manifest, pool.map(registry_artifact, keys), strict=True):
-            if tuple(row[2:]) != trusted:
+        for row, trusted in zip(manifest, pool.map(registry_artifact, keys, bundled), strict=True):
+            if tuple(row[2:4]) != trusted:
                 raise ValueError(f"npm registry tarball or integrity mismatch for {row[:2]!r}")
     (inputs / "npm-registry.json").write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -295,7 +446,7 @@ def read_lock(root: Path, revision: str, name: str) -> Lock:
     if ecosystem == "PyPI":
         packages, local = source_inventory(array(tomllib.loads(contents.decode())["package"]))
     else:
-        packages, local = npm_inventory(contents), set()
+        packages, local = npm_sources(contents)
     if not packages:
         raise ValueError("the lockfile contains no supported registry packages")
     return Lock(name, ecosystem, contents, frozenset(packages), frozenset(local))
