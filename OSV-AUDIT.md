@@ -186,6 +186,12 @@ branch to each child. Standalone PRs still need OSV evidence when the effective
 default branch rules require `governance/osv`. The auditor and publisher
 check those rules independently. If the lookup fails, they retain the OSV
 requirement.
+For an enrolled standalone private PR, the supervisor uses the existing
+read-only installation token to fetch the two revisions into a temporary
+bare repository. The scanner receives no token. Its output stays private
+and only the edge digest and expiry leave the job. Failed fetches, stale
+edges and incomplete scans supply no proof.
+
 After restacking,
 push updated layers in order. Refresh body evidence and wait for the next
 governance run. Missing, draft, ambiguous or disconnected parents block

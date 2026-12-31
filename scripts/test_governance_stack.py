@@ -91,6 +91,34 @@ class Stack(unittest.TestCase):
             self.assertEqual(scan.call_count, 2)
         self.assertEqual(proofs, {gate.binding(PROJECT, self.lower): self.expiry})
 
+    def test_private_standalone_audit_only(self):
+        private = dict(PROJECT, private=True)
+        for pulls, protected, expected in [([self.lower], True, 1), ([self.lower], False, 0),
+                                           (self.pulls, True, 0)]:
+            proofs = {}
+            with patch.object(pub, "pages", side_effect=[pulls, []]), patch.object(
+                    pub, "api", return_value=self.lower), patch.object(
+                    stack_audit, "protected_default", return_value=protected), patch.object(
+                    stack_audit, "audit", return_value=self.expiry) as audit:
+                stack_audit.collect(private, proofs, APP)
+                self.assertEqual(audit.call_count, expected)
+                self.assertEqual(len(proofs), expected)
+
+    def test_private_credentials_stop_at_fetch(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, GH_TOKEN="test-value"), patch.object(
+                stack_audit.subprocess, "run") as run, patch.object(stack_audit.subprocess, "Popen") as spawn:
+            spawn.return_value.wait.return_value = 1
+            with self.assertRaises(ValueError):
+                stack_audit.audit(dict(PROJECT, private=True), self.lower, Path(tmp))
+            self.assertEqual(run.call_args.kwargs["env"]["GH_TOKEN"], "test-value")
+            self.assertNotIn("test-value", str(run.call_args.args))
+            self.assertNotIn("GH_TOKEN", spawn.call_args.kwargs["env"])
+            self.assertEqual(spawn.call_args.args[0][-1], "--prefetched")
+            self.assertEqual(spawn.call_args.kwargs["stderr"], stack_audit.subprocess.DEVNULL)
+            with self.assertRaises(ValueError):
+                stack_audit.fetch_private("o/../other", "a"*40, "b"*40, Path(tmp), {})
+
     def test_green_ci_cannot_replace_parent_evidence(self):
         with patch.object(pub, "pages", side_effect=[[], self.pulls]), patch.object(
                 pub, "api", return_value=self.upper), patch.object(pub, "ci_success", return_value=True), patch.object(
