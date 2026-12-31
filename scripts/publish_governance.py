@@ -303,11 +303,12 @@ def confirmed(repo, head, app, identity):
 def inspect_project(project, bindings, app):
     repo = f"repos/{target_owner()}/{project['name']}"
     pulls = pages(f"{repo}/pulls?state=open")
+    protected = stack_evidence.protected_default(project, repo, pulls, pages)
     heads = [p["head"]["sha"] for p in pulls]
     proofs = json.loads(os.environ.get("STACK_OSV_PROOFS") or "{}")
     for pull in pulls:
         head = pull["head"]["sha"]
-        layered = stack_evidence.required(project, pull, pulls)
+        layered = protected or stack_evidence.required(project, pull, pulls)
         if pull["draft"]:
             if layered:
                 if not withdraw(repo, head, app, "Draft requires fresh stack evidence."):

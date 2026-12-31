@@ -200,6 +200,14 @@ class Stack(unittest.TestCase):
                     head_sha=p["head"]["sha"], conclusion="success",
                     external_id=f"osv1:{key}:{expiry or self.expiry}")
 
+    def test_standalone_protected_default(self):
+        def protected(rows):
+            return gate.protected_default(PROJECT, "repos/owner/sample", [self.lower], lambda _: rows)
+        self.assertFalse(protected([]))
+        self.assertTrue(protected([{"type": "required_status_checks", "parameters": {
+            "required_status_checks": [{"context": "governance/osv"}]}}]))
+        self.assertTrue(protected([{"type": "required_status_checks"}]))
+
     def test_routing_depends_on_topology(self):
         sample = Path(__file__).with_name("historical-review-audit.json")
         for name in ("owner/project", json.loads(sample.read_text())[0]["repository"]):

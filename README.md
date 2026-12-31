@@ -121,7 +121,7 @@ errors in unstaged and staged changes.
 To compare a local PR template, replace the example path in
 `python3 -B scripts/verify-community.py --template path/to/local-template.md`.
 
-Configured maintainers must also run the [verification wrapper](AGENTS.md#verification).
+Follow the [repository verification steps](AGENTS.md#verification).
 Record GitHub previews and hosted workflow results separately from local checks.
 <!-- AGENT-FIRST-WORKFLOW:END -->
 

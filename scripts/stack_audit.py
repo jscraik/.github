@@ -14,7 +14,7 @@ from pathlib import Path
 import publish_governance as pub
 from osv_audit import scan_online, verify
 from osv_inventory import Target, declared_locks, git, read_lock
-from stack_evidence import binding, chain, prior_expiry, required
+from stack_evidence import binding, chain, prior_expiry, protected_default, required
 
 
 # Leave five minutes of the workflow timeout for teardown and publication.
@@ -101,10 +101,11 @@ def collect(project, proofs, app):
         return
     repo = "repos/" + project["full_name"]
     pulls = pub.pages(repo + "/pulls?state=open", limit=MAX_PULLS)
+    protected = protected_default(project, repo, pulls, pub.pages)
     eligible = []
     for pull in sorted(pulls, key=lambda p: p["number"]):
         try:
-            if required(project, pull, pulls):
+            if protected or required(project, pull, pulls):
                 list(chain(project, pull, pulls))
                 eligible.append(pull)
         except pub.ERRORS:

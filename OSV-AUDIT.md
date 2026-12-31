@@ -182,7 +182,10 @@ advisories. Keep independent review and release checks separate.
 ## Stacked pull requests
 
 The scheduled publisher checks enrolled public stacks from the default
-branch to each child. Standalone default-branch PRs use ordinary checks.
+branch to each child. Standalone PRs still need OSV evidence when the effective
+default branch rules require `governance/osv`. The auditor and publisher
+check those rules independently. If the lookup fails, they retain the OSV
+requirement.
 After restacking,
 push updated layers in order. Refresh body evidence and wait for the next
 governance run. Missing, draft, ambiguous or disconnected parents block
