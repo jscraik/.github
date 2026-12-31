@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -14,7 +15,7 @@ from pathlib import Path
 import publish_governance as pub
 from osv_audit import scan_online, verify
 from osv_inventory import Target, declared_locks, git, read_lock
-from stack_evidence import binding, chain, prior_expiry, required
+from stack_evidence import binding, chain, prior_expiry, protected_default, required
 
 
 # Leave five minutes of the workflow timeout for teardown and publication.
@@ -51,6 +52,37 @@ def limited_locks(repo, head):
     return locks
 
 
+def bounded_run(args, env, timeout, **output):
+    """Stop helpers as well as the leader on timeout or a supervisor alarm."""
+    process = subprocess.Popen(args, start_new_session=True, env=env, **output)
+    try:
+        status = process.wait(timeout=timeout)
+    except BaseException:
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        raise
+    if status:
+        raise ValueError("Candidate audit failed")
+
+
+def fetch_private(name, head, base, folder, env):
+    """Fetch only validated GitHub revisions before starting the offline scanner."""
+    if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", name) or name.split("/")[1] in (".", ".."):
+        raise ValueError("Invalid repository")
+    if not all(re.fullmatch("[a-f0-9]{40}", sha) for sha in (head, base)):
+        raise ValueError("Invalid revision")
+    repo = str(folder / "objects")
+    quiet = dict(check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["git", "init", "--bare", "--template=", repo], env=env, timeout=10, **quiet)
+    args = ["git", "-C", repo, "-c", "http.followRedirects=false",
+            "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
+            "fetch", "--no-tags", "--no-recurse-submodules",
+            f"https://github.com/{name}.git", head, base]
+    bounded_run(args, dict(env, GH_TOKEN=os.environ["GH_TOKEN"]), 90,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def audit(project, pull, folder):
     # A separate session lets the supervisor stop Git, registry threads and
     # scanner descendants together. Only the supervisor holds the App token.
@@ -58,25 +90,24 @@ def audit(project, pull, folder):
             project["full_name"], pull["head"]["sha"], pull["base"]["sha"], str(folder)]
     env = dict(PATH=os.environ["PATH"], HOME=str(folder), TMPDIR=str(folder),
                GIT_TERMINAL_PROMPT="0")
-    process = subprocess.Popen(args, start_new_session=True, env=env)
-    try:
-        if process.wait(timeout=CANDIDATE_SECONDS):
-            raise ValueError("Candidate audit failed")
-    finally:
-        if process.poll() is None:
-            with suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+    deadline = time.monotonic() + CANDIDATE_SECONDS
+    output = {}
+    if project["private"]:
+        fetch_private(project["full_name"], pull["head"]["sha"], pull["base"]["sha"], folder, env)
+        args.append("--prefetched")
+        output = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    bounded_run(args, env, deadline - time.monotonic(), **output)
     return int((folder / "expiry").read_text())
 
 
-def scan(name, head, base, folder):
+def scan(name, head, base, folder, prefetched=False):
     repo = folder / "objects"
-    subprocess.run(["git", "init", "--bare", "--quiet", "--template=", str(repo)], check=True)
     git = ["git", "-C", str(repo)]
-    url = "https://github.com/" + name + ".git"
-    subprocess.run(git + ["fetch", "--quiet", "--no-tags", url, head, base],
-                   check=True, timeout=120)
+    if not prefetched:
+        subprocess.run(["git", "init", "--bare", "--quiet", "--template=", str(repo)], check=True)
+        url = "https://github.com/" + name + ".git"
+        subprocess.run(git + ["fetch", "--quiet", "--no-tags", url, head, base],
+                       check=True, timeout=120)
     subprocess.run(git + ["merge-base", "--is-ancestor", base, head], check=True)
     locks = limited_locks(repo, head)
     candidate = Target(head, head, locks)
@@ -97,14 +128,16 @@ def rotated(rows):
 
 
 def collect(project, proofs, app):
-    if project["private"]:
-        return
     repo = "repos/" + project["full_name"]
     pulls = pub.pages(repo + "/pulls?state=open", limit=MAX_PULLS)
+    protected = protected_default(project, repo, pulls, pub.pages, pub.api)
     eligible = []
     for pull in sorted(pulls, key=lambda p: p["number"]):
         try:
-            if required(project, pull, pulls):
+            stacked = required(project, pull, pulls)
+            if project["private"] and stacked:
+                continue
+            if protected or stacked:
                 list(chain(project, pull, pulls))
                 eligible.append(pull)
         except pub.ERRORS:
@@ -171,9 +204,9 @@ def main():
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--candidate"]:
-        name, head, base, location = sys.argv[2:]
+        name, head, base, location = sys.argv[2:6]
         folder = Path(location)
-        expiry = scan(name, head, base, folder)
+        expiry = scan(name, head, base, folder, sys.argv[6:] == ["--prefetched"])
         (folder / "expiry").write_text(str(expiry))
     else:
         main()

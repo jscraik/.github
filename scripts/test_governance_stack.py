@@ -1,5 +1,6 @@
 """Offline acceptance of stack identity, expiry, publication and refresh."""
 
+import json
 import os
 import unittest
 from datetime import datetime, timezone
@@ -89,6 +90,51 @@ class Stack(unittest.TestCase):
             stack_audit.collect(PROJECT, proofs, APP)
             self.assertEqual(scan.call_count, 2)
         self.assertEqual(proofs, {gate.binding(PROJECT, self.lower): self.expiry})
+
+    def test_private_standalone_audit_only(self):
+        private = dict(PROJECT, private=True)
+        for pulls, protected, expected in [([self.lower], True, 1), ([self.lower], False, 0),
+                                           (self.pulls, True, 0)]:
+            proofs = {}
+            with patch.object(pub, "pages", side_effect=[pulls, []]), patch.object(
+                    pub, "api", return_value=self.lower), patch.object(
+                    stack_audit, "protected_default", return_value=protected), patch.object(
+                    stack_audit, "audit", return_value=self.expiry) as audit:
+                stack_audit.collect(private, proofs, APP)
+                self.assertEqual(audit.call_count, expected)
+                self.assertEqual(len(proofs), expected)
+
+    def test_private_credentials_stop_at_fetch(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, GH_TOKEN="test-value"), patch.object(
+                stack_audit.subprocess, "run") as run, patch.object(stack_audit.subprocess, "Popen") as spawn:
+            spawn.return_value.wait.side_effect = [0, 1]
+            with self.assertRaises(ValueError):
+                stack_audit.audit(dict(PROJECT, private=True), self.lower, Path(tmp))
+            fetch, worker = spawn.call_args_list
+            self.assertTrue(fetch.kwargs["start_new_session"])
+            self.assertEqual(fetch.kwargs["env"]["GH_TOKEN"], "test-value")
+            self.assertNotIn("test-value", str(fetch.args))
+            self.assertNotIn("test-value", str(run.call_args.args))
+            self.assertNotIn("GH_TOKEN", spawn.call_args.kwargs["env"])
+            self.assertEqual(spawn.call_args.args[0][-1], "--prefetched")
+            self.assertEqual(spawn.call_args.kwargs["stderr"], stack_audit.subprocess.DEVNULL)
+            with self.assertRaises(ValueError):
+                stack_audit.fetch_private("o/../other", "a"*40, "b"*40, Path(tmp), {})
+
+    def test_private_fetch_reaps_group_on_alarm_or_timeout(self):
+        import subprocess
+        for failure in (stack_audit.BudgetExpired(), subprocess.TimeoutExpired("git", 90)):
+            with patch.dict(os.environ, GH_TOKEN="test-value"), patch.object(
+                    stack_audit.subprocess, "run"), patch.object(
+                    stack_audit.subprocess, "Popen") as spawn, patch.object(os, "killpg") as stop:
+                child = spawn.return_value
+                child.pid = 42
+                child.wait.side_effect = [failure, -9]
+                with self.assertRaises(type(failure)):
+                    stack_audit.fetch_private("o/r", "a"*40, "b"*40, Path("."), {})
+                stop.assert_called_once_with(42, stack_audit.signal.SIGKILL)
+                self.assertEqual(child.wait.call_count, 2)
 
     def test_green_ci_cannot_replace_parent_evidence(self):
         with patch.object(pub, "pages", side_effect=[[], self.pulls]), patch.object(
@@ -199,9 +245,35 @@ class Stack(unittest.TestCase):
                     head_sha=p["head"]["sha"], conclusion="success",
                     external_id=f"osv1:{key}:{expiry or self.expiry}")
 
+    def test_standalone_protected_default(self):
+        def protected(rows, contexts=()):
+            branch = {"protection": {"required_status_checks": {"contexts": contexts}}}
+            return gate.protected_default(PROJECT, "repos/owner/sample", [self.lower],
+                                          lambda _: rows, lambda _: branch)
+        self.assertTrue(protected([], ["governance/osv"]))
+        self.assertFalse(protected([]))
+        self.assertTrue(protected([{"type": "required_status_checks", "parameters": {
+            "required_status_checks": [{"context": "governance/osv"}]}}]))
+        self.assertTrue(protected([{"type": "required_status_checks"}]))
+
+    def test_routing_depends_on_topology(self):
+        sample = Path(__file__).with_name("historical-review-audit.json")
+        for name in ("owner/project", json.loads(sample.read_text())[0]["repository"]):
+            project = dict(PROJECT, full_name=name)
+            self.assertFalse(gate.required(project, self.lower, [self.lower]))
+            self.assertTrue(gate.required(project, self.lower, self.pulls))
+            self.assertTrue(gate.required(project, self.upper, self.pulls))
+            self.assertTrue(gate.required(project, self.upper, [self.upper]))
+
     def test_rotate_past_failed_candidates_and_skip_drafts(self):
-        project = dict(PROJECT, full_name="jscraik/dots")
+        project = PROJECT
         pulls = [layer(i, str(i), hex(i)[2:], "main", "a") for i in range(1, 9)]
+        # Each root has a draft child. The root needs proof but the draft is skipped.
+        for root in pulls.copy():
+            child = layer(10 + root["number"], "child-" + root["head"]["ref"],
+                          hex(root["number"] + 8)[2:], root["head"]["ref"], root["head"]["sha"][0])
+            child["draft"] = True
+            pulls.append(child)
         pulls[0]["draft"] = True
         seen = set()
         def fail(_, p, folder):

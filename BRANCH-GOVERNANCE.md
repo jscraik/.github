@@ -154,21 +154,21 @@ nothing is required. Keep the report private.
 
 ## Replay review coverage locally
 
-Run `python3 -B scripts/governance.py --review-snapshot scripts/dots-review-audit.json`
+Run `python3 -B scripts/governance.py --review-snapshot scripts/historical-review-audit.json`
 from the checkout. This local report never requests reviews, publishes checks,
 changes rules or decides merge eligibility. A successful exit means the report
 ran. Existing publisher and ruleset behaviour stays in effect.
 
-The [seven PRs](scripts/dots-review-audit.json) replay public observations
+The [seven PRs](scripts/historical-review-audit.json) replay public observations
 with both providers selected for the pilot. This selection does not describe
-a GitHub approval requirement. The [isolated cases](scripts/dots-review-cases.json) retain selected public
+a GitHub approval requirement. The [isolated cases](scripts/historical-review-cases.json) retain selected public
 comment fields and markers at the recorded PR heads. Each isolates one
 provider. On #135 a skip supersedes earlier CodeRabbit coverage. On #136
 Codex failed on a different commit. On #130 Codex completed code review
 with unresolved findings. Their severity needs separate assessment.
 
-Replay the [later heads](scripts/dots-review-new-heads.json) with
-`python3 -B scripts/governance.py --review-snapshot scripts/dots-review-new-heads.json`.
+Replay the [later heads](scripts/historical-review-new-heads.json) with
+`python3 -B scripts/governance.py --review-snapshot scripts/historical-review-new-heads.json`.
 These snapshots preserve the 20 December 2026 observations at 17:26 UTC.
 On #141 a fresh comment review counted despite an open thread. On #142
 CodeRabbit skipped the new head, so its previous review no longer counted.
@@ -204,7 +204,7 @@ cannot authenticate themselves. Refresh all observations after a push.
   assessment, a human approval remains unverified. An inventory without
   current human approvals reports `none`.
 - Supply the complete review thread counts as `threads` with `head`,
-  `open` and `total`. Dots requires resolution, so open conversations
+  `open` and `total`. Open conversations
   block clearance. Missing or inconsistent counts cannot establish clearance.
   A request for changes survives a push until dismissed or superseded by an
   approval from the same numeric reviewer ID on the current head. This does

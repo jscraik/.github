@@ -20,7 +20,7 @@ class LabelSyncTests(unittest.TestCase):
 
     def test_one_workflow(self):
         workflow = sync.MANIFEST.parent / "workflows/label-sync.yml"
-        self.assertFalse(workflow.with_name("dots-label-sync.yml").exists())
+        self.assertEqual(list(workflow.parent.glob("*label-sync.yml")), [workflow])
         config = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)
         self.assertIn("schedule", config["on"])
         self.assertIn(".github/labels.yml", config["on"]["push"]["paths"])
@@ -44,38 +44,38 @@ class LabelSyncTests(unittest.TestCase):
         pages = [[{"name": name, "color": color.upper(), "description": desc}]
                  for name, (color, desc) in self.wanted.items()]
         with patch.object(sync, "github", return_value=json.dumps(pages)) as gh:
-            self.assertEqual(sync.inventory("jscraik/dots"), self.wanted)
-            gh.assert_called_once_with("api", "--paginate", "--slurp", "repos/jscraik/dots/labels?per_page=100")
+            self.assertEqual(sync.inventory("example/project"), self.wanted)
+            gh.assert_called_once_with("api", "--paginate", "--slurp", "repos/example/project/labels?per_page=100")
 
     def test_only_create_or_edit_drift_then_read_back(self):
         before = {"ci": ("aaaaaa", ""), "local": ("123456", "Mine")}
         with patch.object(sync, "inventory", side_effect=[before, before | self.wanted]) as read:
             with patch.object(sync, "github") as gh:
-                sync.reconcile("jscraik/dots", self.wanted, True)
+                sync.reconcile("example/project", self.wanted, True)
         self.assertEqual(read.call_count, 2)
         self.assertEqual(gh.call_args_list, [
-            call("label", "create", "--repo", "jscraik/dots", "--color=abcdef", "--description=Tests", "--", "type: test"),
-            call("label", "edit", "--repo", "jscraik/dots", "--color=123456", "--description=Builds", "--", "ci"),
+            call("label", "create", "--repo", "example/project", "--color=abcdef", "--description=Tests", "--", "type: test"),
+            call("label", "edit", "--repo", "example/project", "--color=123456", "--description=Builds", "--", "ci"),
         ])
 
     def test_successful_command_without_changes_fails(self):
         with patch.object(sync, "inventory", return_value={}), patch.object(sync, "github"):
             with self.assertRaisesRegex(ValueError, "label drift"):
-                sync.reconcile("jscraik/dots", self.wanted, True)
+                sync.reconcile("example/project", self.wanted, True)
 
     def test_no_writes_on_repeat_or_check(self):
         with patch.object(sync, "inventory", side_effect=[self.wanted, self.wanted, {}]):
             with patch.object(sync, "github") as gh:
-                sync.reconcile("jscraik/dots", self.wanted, True)
+                sync.reconcile("example/project", self.wanted, True)
                 with self.assertRaisesRegex(ValueError, "label drift"):
-                    sync.reconcile("jscraik/dots", self.wanted, False)
+                    sync.reconcile("example/project", self.wanted, False)
                 gh.assert_not_called()
 
     def test_case_conflict_stops_before_mutation(self):
         with patch.object(sync, "inventory", return_value={"CI": ("123456", "Local")}):
             with patch.object(sync, "github") as gh:
                 with self.assertRaisesRegex(ValueError, "case"):
-                    sync.reconcile("jscraik/dots", self.wanted, True)
+                    sync.reconcile("example/project", self.wanted, True)
                 gh.assert_not_called()
 
     def test_local_label_loss_fails(self):

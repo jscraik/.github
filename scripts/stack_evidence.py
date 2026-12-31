@@ -3,7 +3,9 @@
 import hashlib
 import json
 import re
+import subprocess
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 
 def edge(repo, number, branch, base, head):
@@ -37,9 +39,26 @@ def chain(project, pull, pulls):
                  and p["head"]["repo"]["id"] == project["id"]]
 
 
+def protected_default(project, repo, pulls, pages, api):
+    """Fetch effective rules once when a standalone PR could need evidence."""
+    if all(required(project, pull, pulls) for pull in pulls):
+        return False
+    branch = quote(project["default_branch"], safe="")
+    try:
+        rules = pages(f"{repo}/rules/branches/{branch}")
+        classic = api(f"{repo}/branches/{branch}")["protection"]["required_status_checks"]
+        if "governance/osv" in classic["contexts"]:
+            return True
+        return any(check["context"] == "governance/osv"
+                   for rule in rules if rule["type"] == "required_status_checks"
+                   for check in rule["parameters"]["required_status_checks"])
+    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError):
+        return True
+
+
 def required(project, pull, pulls):
-    return (project.get("full_name", "").lower() == "jscraik/dots"
-            or pull["base"]["ref"] != project["default_branch"]
+    """Check every non-default target and every parent of another open layer."""
+    return (pull["base"]["ref"] != project["default_branch"]
             or any(p["base"]["ref"] == pull["head"].get("ref") for p in pulls))
 
 

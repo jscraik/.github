@@ -182,7 +182,17 @@ advisories. Keep independent review and release checks separate.
 ## Stacked pull requests
 
 The scheduled publisher checks enrolled public stacks from the default
-branch to each child. Dots requires this on every PR. After restacking,
+branch to each child. Standalone PRs still need OSV evidence when the effective
+default branch rules require `governance/osv`. The auditor and publisher
+check those rules independently. If the lookup fails, they retain the OSV
+requirement.
+For an enrolled standalone private PR, the supervisor uses the existing
+read-only installation token to fetch the two revisions into a temporary
+bare repository. The scanner receives no token. Its output stays private
+and only the edge digest and expiry leave the job. Failed fetches, stale
+edges and incomplete scans supply no proof.
+
+After restacking,
 push updated layers in order. Refresh body evidence and wait for the next
 governance run. Missing, draft, ambiguous or disconnected parents block
 the child. Private stacks stay blocked pending a private runner.
@@ -195,7 +205,7 @@ Keep stack merging disabled until the whole route has been reviewed.
 
 1. Run `python3 scripts/governance.py --plan --app-id PUBLISHER_ID --merge-app-id MERGER_ID --stack-base BRANCH`
    with numeric IDs and repeat the branch flag for each literal target. Include
-   main for Dots. The output contains two additive branch rulesets. Applying
+   the default branch when it is a merge target. The output contains two additive branch rulesets. Applying
    either needs separate approval. Keep every existing protection in place.
 2. Review and apply both rulesets together. Only the dedicated merger App may
    bypass the update restriction, and only through a PR. No actor can bypass

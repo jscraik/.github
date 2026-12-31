@@ -16,7 +16,7 @@ on:
       - scripts/review_evidence.py
       - scripts/sdk_policy/hosted_bot_reviews.py
       - scripts/test_review_evidence.py
-      - scripts/dots-review-*.json
+      - scripts/historical-review-*.json
       - scripts/stack_*.py
       - scripts/publish_governance.py
       - scripts/test_governance_stack.py

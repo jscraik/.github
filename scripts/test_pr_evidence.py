@@ -1,4 +1,4 @@
-"""Expand Dots synthetic overrides into observations. No provider calls or media writes."""
+"""Expand synthetic overrides into observations. No provider calls or media writes."""
 import hashlib
 import json
 import subprocess

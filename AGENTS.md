@@ -17,31 +17,12 @@ receipts, raw transcripts and personal paths from the description.
 ## Verification
 
 From the repository root, use Python 3.11+ with PyYAML 6. Run
-`python3 scripts/verify-community.py` and `git diff --check`. For template
-changes also run `python3 -B -m unittest discover -s scripts`. Review the
+`python3 scripts/verify-community.py` and `git diff --check`. Review the
 rendered forms before rollout. Report local and hosted results separately.
 
-### Maintainer checks
-
-For configured maintainers, the verification wrapper is required.
-Run the following Bash block from inside the checkout you
-are reviewing. `CODEX_POLICY_SOURCE` must point to the trusted, configured
-policy directory containing `scripts/`.
-
-```bash
-(
-  set -eu
-  repo_root="$(git rev-parse --show-toplevel)"
-  : "${CODEX_POLICY_SOURCE:?Set CODEX_POLICY_SOURCE to the configured policy directory}"
-  bash "$CODEX_POLICY_SOURCE/scripts/verify-work.sh" --repo-root "$repo_root"
-)
-```
-
-Confirm the wrapper reports the intended repository root. If the tools are
-missing, the checkout is unsupported or the reported root differs, record
-the affected check as blocked. Do not install personal tools or count a
-different repository's results. Keep new PRs in draft for handoff when a
-required check is blocked.
+Run the offline suite with `python3 -B -m unittest discover -s scripts`
+for template, governance, evidence or workflow changes. Keep required checks visible
+and report blocked checks in the draft handoff.
 
 Use the base branch's PR template and report commands, outcomes and limitations.
 <!-- AGENT-FIRST-SCAFFOLD:END -->

@@ -172,13 +172,13 @@ does not load private observations.
 
 Output gives the outcome and action for that operation only. Normal mode
 returns zero for accepted or non-applicable results and one for incomplete
-decisions. Advisory mode adds a warning and returns zero. For changes to
-the Dots contract, review and copy both files together.
+decisions. Advisory mode adds a warning and returns zero. Review changes to the local contract
+and its fixtures together.
 
-| Dots source | Local copy | SHA-256 pin for the file bytes |
-| --- | --- | --- |
-| `codex/instructions/pr-evidence.v1.json` | `scripts/pr-evidence.v1.json` | `PIN` in `scripts/pr_evidence.py` |
-| `tests/fixtures/pr-evidence.v1.json` | `scripts/pr-evidence.cases.json` | `test_pinned_suite` in `scripts/test_pr_evidence.py` |
+| Repository file | SHA-256 pin |
+| --- | --- |
+| `scripts/pr-evidence.v1.json` | `PIN` in `scripts/pr_evidence.py` |
+| `scripts/pr-evidence.cases.json` | `test_pinned_suite` in `scripts/test_pr_evidence.py` |
 
 Refresh both pins and run `python3 -B -m unittest discover -s scripts`.
 Synthetic parity covers local

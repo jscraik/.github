@@ -109,7 +109,7 @@ def _guide_anchor_matches(line: str, anchor: str) -> bool:
 
 
 def has_guide_heading(source: str, anchor: str) -> bool:
-    """Verify the narrow ATX heading form used by Dots public guides."""
+    """Verify the narrow ATX heading form used by public guides."""
     source = source.replace("\r\n", "\n").replace("\r", "\n")
     if any(char not in "\t\n" and unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"} for char in source):
         return False
