@@ -52,6 +52,20 @@ def limited_locks(repo, head):
     return locks
 
 
+def bounded_run(args, env, timeout, **output):
+    """Stop helpers as well as the leader on timeout or a supervisor alarm."""
+    process = subprocess.Popen(args, start_new_session=True, env=env, **output)
+    try:
+        status = process.wait(timeout=timeout)
+    except BaseException:
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        raise
+    if status:
+        raise ValueError("Candidate audit failed")
+
+
 def fetch_private(name, head, base, folder, env):
     """Fetch only validated GitHub revisions before starting the offline scanner."""
     if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", name) or name.split("/")[1] in (".", ".."):
@@ -65,7 +79,8 @@ def fetch_private(name, head, base, folder, env):
             "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
             "fetch", "--no-tags", "--no-recurse-submodules",
             f"https://github.com/{name}.git", head, base]
-    subprocess.run(args, env=dict(env, GH_TOKEN=os.environ["GH_TOKEN"]), timeout=90, **quiet)
+    bounded_run(args, dict(env, GH_TOKEN=os.environ["GH_TOKEN"]), 90,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def audit(project, pull, folder):
@@ -81,15 +96,7 @@ def audit(project, pull, folder):
         fetch_private(project["full_name"], pull["head"]["sha"], pull["base"]["sha"], folder, env)
         args.append("--prefetched")
         output = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    process = subprocess.Popen(args, start_new_session=True, env=env, **output)
-    try:
-        if process.wait(timeout=deadline - time.monotonic()):
-            raise ValueError("Candidate audit failed")
-    finally:
-        if process.poll() is None:
-            with suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+    bounded_run(args, env, deadline - time.monotonic(), **output)
     return int((folder / "expiry").read_text())
 
 

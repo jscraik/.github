@@ -108,16 +108,33 @@ class Stack(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, GH_TOKEN="test-value"), patch.object(
                 stack_audit.subprocess, "run") as run, patch.object(stack_audit.subprocess, "Popen") as spawn:
-            spawn.return_value.wait.return_value = 1
+            spawn.return_value.wait.side_effect = [0, 1]
             with self.assertRaises(ValueError):
                 stack_audit.audit(dict(PROJECT, private=True), self.lower, Path(tmp))
-            self.assertEqual(run.call_args.kwargs["env"]["GH_TOKEN"], "test-value")
+            fetch, worker = spawn.call_args_list
+            self.assertTrue(fetch.kwargs["start_new_session"])
+            self.assertEqual(fetch.kwargs["env"]["GH_TOKEN"], "test-value")
+            self.assertNotIn("test-value", str(fetch.args))
             self.assertNotIn("test-value", str(run.call_args.args))
             self.assertNotIn("GH_TOKEN", spawn.call_args.kwargs["env"])
             self.assertEqual(spawn.call_args.args[0][-1], "--prefetched")
             self.assertEqual(spawn.call_args.kwargs["stderr"], stack_audit.subprocess.DEVNULL)
             with self.assertRaises(ValueError):
                 stack_audit.fetch_private("o/../other", "a"*40, "b"*40, Path(tmp), {})
+
+    def test_private_fetch_reaps_group_on_alarm_or_timeout(self):
+        import subprocess
+        for failure in (stack_audit.BudgetExpired(), subprocess.TimeoutExpired("git", 90)):
+            with patch.dict(os.environ, GH_TOKEN="test-value"), patch.object(
+                    stack_audit.subprocess, "run"), patch.object(
+                    stack_audit.subprocess, "Popen") as spawn, patch.object(os, "killpg") as stop:
+                child = spawn.return_value
+                child.pid = 42
+                child.wait.side_effect = [failure, -9]
+                with self.assertRaises(type(failure)):
+                    stack_audit.fetch_private("o/r", "a"*40, "b"*40, Path("."), {})
+                stop.assert_called_once_with(42, stack_audit.signal.SIGKILL)
+                self.assertEqual(child.wait.call_count, 2)
 
     def test_green_ci_cannot_replace_parent_evidence(self):
         with patch.object(pub, "pages", side_effect=[[], self.pulls]), patch.object(
