@@ -82,7 +82,7 @@ class Publisher(unittest.TestCase):
     @patch("publish_governance.contract", return_value=("7", APP, {"7": {"test": 1}}))
     @patch("publish_governance.inventory", return_value={"7": dict(PROJECT, private=True)})
     @patch("publish_governance.pages", side_effect=[[PR], [], [run(CHECKS[0])], []])
-    @patch("publish_governance.api", side_effect=[PR, OSError("PATCH rejected")])
+    @patch("publish_governance.api", side_effect=[{"protection": {"required_status_checks": {"contexts": []}}}, PR, OSError("PATCH rejected")])
     def test_failed_revocation_fails_job(self, api, pages, inventory, contract):
         self.assertEqual(pub.main(), 1)
         self.assertEqual(api.call_args.args[-1], "PATCH")

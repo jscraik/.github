@@ -201,8 +201,11 @@ class Stack(unittest.TestCase):
                     external_id=f"osv1:{key}:{expiry or self.expiry}")
 
     def test_standalone_protected_default(self):
-        def protected(rows):
-            return gate.protected_default(PROJECT, "repos/owner/sample", [self.lower], lambda _: rows)
+        def protected(rows, contexts=()):
+            branch = {"protection": {"required_status_checks": {"contexts": contexts}}}
+            return gate.protected_default(PROJECT, "repos/owner/sample", [self.lower],
+                                          lambda _: rows, lambda _: branch)
+        self.assertTrue(protected([], ["governance/osv"]))
         self.assertFalse(protected([]))
         self.assertTrue(protected([{"type": "required_status_checks", "parameters": {
             "required_status_checks": [{"context": "governance/osv"}]}}]))

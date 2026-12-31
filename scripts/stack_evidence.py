@@ -39,13 +39,16 @@ def chain(project, pull, pulls):
                  and p["head"]["repo"]["id"] == project["id"]]
 
 
-def protected_default(project, repo, pulls, pages):
+def protected_default(project, repo, pulls, pages, api):
     """Fetch effective rules once when a standalone PR could need evidence."""
     if all(required(project, pull, pulls) for pull in pulls):
         return False
     branch = quote(project["default_branch"], safe="")
     try:
         rules = pages(f"{repo}/rules/branches/{branch}")
+        classic = api(f"{repo}/branches/{branch}")["protection"]["required_status_checks"]
+        if "governance/osv" in classic["contexts"]:
+            return True
         return any(check["context"] == "governance/osv"
                    for rule in rules if rule["type"] == "required_status_checks"
                    for check in rule["parameters"]["required_status_checks"])

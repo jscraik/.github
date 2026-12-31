@@ -101,7 +101,7 @@ def collect(project, proofs, app):
         return
     repo = "repos/" + project["full_name"]
     pulls = pub.pages(repo + "/pulls?state=open", limit=MAX_PULLS)
-    protected = protected_default(project, repo, pulls, pub.pages)
+    protected = protected_default(project, repo, pulls, pub.pages, pub.api)
     eligible = []
     for pull in sorted(pulls, key=lambda p: p["number"]):
         try:

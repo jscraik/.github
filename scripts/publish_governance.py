@@ -303,7 +303,7 @@ def confirmed(repo, head, app, identity):
 def inspect_project(project, bindings, app):
     repo = f"repos/{target_owner()}/{project['name']}"
     pulls = pages(f"{repo}/pulls?state=open")
-    protected = stack_evidence.protected_default(project, repo, pulls, pages)
+    protected = stack_evidence.protected_default(project, repo, pulls, pages, api)
     heads = [p["head"]["sha"] for p in pulls]
     proofs = json.loads(os.environ.get("STACK_OSV_PROOFS") or "{}")
     for pull in pulls:
