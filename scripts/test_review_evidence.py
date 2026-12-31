@@ -1,4 +1,4 @@
-"""Offline Dots replay and governance boundaries."""
+"""Offline historical replay and governance boundaries."""
 
 import json
 import unittest
@@ -9,7 +9,7 @@ import governance
 
 class ReviewEvidenceTests(unittest.TestCase):
     def setUp(self):
-        cases = Path(__file__).with_name("dots-review-cases.json")
+        cases = Path(__file__).with_name("historical-review-cases.json")
         self.skip, self.failure, self.subject = json.loads(cases.read_text(encoding="utf-8"))
         self.comment = self.subject["comments"][0]
 
@@ -146,11 +146,11 @@ class ReviewEvidenceTests(unittest.TestCase):
         self.assertEqual(self.coverage()["status"], "unresolved")
 
 
-class DotsAuditTests(unittest.TestCase):
+class HistoricalAuditTests(unittest.TestCase):
     def setUp(self):
-        path = Path(__file__).with_name("dots-review-audit.json")
+        path = Path(__file__).with_name("historical-review-audit.json")
         self.cases = {row["pr"]: row for row in json.loads(path.read_text(encoding="utf-8"))}
-        later = path.with_name("dots-review-new-heads.json")
+        later = path.with_name("historical-review-new-heads.json")
         self.later = {row["pr"]: row for row in json.loads(later.read_text(encoding="utf-8"))}
 
     def test_141_new_submission_preserves_coverage_with_open_findings(self):

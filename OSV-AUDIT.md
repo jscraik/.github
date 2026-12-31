@@ -182,7 +182,8 @@ advisories. Keep independent review and release checks separate.
 ## Stacked pull requests
 
 The scheduled publisher checks enrolled public stacks from the default
-branch to each child. Dots requires this on every PR. After restacking,
+branch to each child. Standalone default-branch PRs use ordinary checks.
+After restacking,
 push updated layers in order. Refresh body evidence and wait for the next
 governance run. Missing, draft, ambiguous or disconnected parents block
 the child. Private stacks stay blocked pending a private runner.
@@ -195,7 +196,7 @@ Keep stack merging disabled until the whole route has been reviewed.
 
 1. Run `python3 scripts/governance.py --plan --app-id PUBLISHER_ID --merge-app-id MERGER_ID --stack-base BRANCH`
    with numeric IDs and repeat the branch flag for each literal target. Include
-   main for Dots. The output contains two additive branch rulesets. Applying
+   the default branch when it is a merge target. The output contains two additive branch rulesets. Applying
    either needs separate approval. Keep every existing protection in place.
 2. Review and apply both rulesets together. Only the dedicated merger App may
    bypass the update restriction, and only through a PR. No actor can bypass

@@ -38,8 +38,8 @@ def chain(project, pull, pulls):
 
 
 def required(project, pull, pulls):
-    return (project.get("full_name", "").lower() == "jscraik/dots"
-            or pull["base"]["ref"] != project["default_branch"]
+    """Check every non-default target and every parent of another open layer."""
+    return (pull["base"]["ref"] != project["default_branch"]
             or any(p["base"]["ref"] == pull["head"].get("ref") for p in pulls))
 
 

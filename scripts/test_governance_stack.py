@@ -1,5 +1,6 @@
 """Offline acceptance of stack identity, expiry, publication and refresh."""
 
+import json
 import os
 import unittest
 from datetime import datetime, timezone
@@ -199,9 +200,24 @@ class Stack(unittest.TestCase):
                     head_sha=p["head"]["sha"], conclusion="success",
                     external_id=f"osv1:{key}:{expiry or self.expiry}")
 
+    def test_routing_depends_on_topology(self):
+        sample = Path(__file__).with_name("historical-review-audit.json")
+        for name in ("owner/project", json.loads(sample.read_text())[0]["repository"]):
+            project = dict(PROJECT, full_name=name)
+            self.assertFalse(gate.required(project, self.lower, [self.lower]))
+            self.assertTrue(gate.required(project, self.lower, self.pulls))
+            self.assertTrue(gate.required(project, self.upper, self.pulls))
+            self.assertTrue(gate.required(project, self.upper, [self.upper]))
+
     def test_rotate_past_failed_candidates_and_skip_drafts(self):
-        project = dict(PROJECT, full_name="jscraik/dots")
+        project = PROJECT
         pulls = [layer(i, str(i), hex(i)[2:], "main", "a") for i in range(1, 9)]
+        # Each root has a draft child. The root needs proof but the draft is skipped.
+        for root in pulls.copy():
+            child = layer(10 + root["number"], "child-" + root["head"]["ref"],
+                          hex(root["number"] + 8)[2:], root["head"]["ref"], root["head"]["sha"][0])
+            child["draft"] = True
+            pulls.append(child)
         pulls[0]["draft"] = True
         seen = set()
         def fail(_, p, folder):
